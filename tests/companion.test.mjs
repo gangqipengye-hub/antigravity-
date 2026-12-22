@@ -19,6 +19,7 @@ import { parseTranscriptText, readContextUsage } from '../lib/transcript.mjs';
 import { KEYS, LOCALES, missingKeys, normalizeLocale, t } from '../lib/i18n.mjs';
 import { readWebpSize, sniffMedia } from '../lib/media.mjs';
 import { applyEffort, effortFromIndex, scanFiber } from '../miya-loop/fiber.js';
+import { clampPetPosition } from '../miya-loop/pet-engine.js';
 import { SPLASH_DURATION } from '../miya-loop/splash-choreography.js';
 import { buildLaunchArgs, parseDevToolsActivePort } from '../lib/cdp.mjs';
 import { cscArguments } from '../lib/pet-host.mjs';
@@ -384,4 +385,7 @@ test('fiber effort bridge, launch flags, and pet compile command', () => {
   assert.equal(SPLASH_DURATION.full, 4500);
   assert.equal(SPLASH_DURATION.fast, 2400);
   assert.equal(SPLASH_DURATION.off, 0);
+
+  assert.deepEqual(clampPetPosition(-40, 900, 168, { innerWidth: 390, innerHeight: 844 }), { x: 8, y: 668 });
+  assert.deepEqual(clampPetPosition(40, 80, 168, { innerWidth: 1440, innerHeight: 900 }), { x: 40, y: 80 });
 });

@@ -1,7 +1,7 @@
 import { normalizeLocale, t } from './i18n.js';
 import { playSplash } from './splash-choreography.js';
 import { mountWallpaper } from './wallpaper.js';
-import { createPet, decodeSheet, loadManifest } from './pet-engine.js';
+import { clampPetPosition, createPet, decodeSheet, loadManifest, readPetPosition } from './pet-engine.js';
 import { sendCompact } from './compact.js';
 import {
   apiJson,
@@ -25,7 +25,10 @@ const state = {
 
 const wallpaper = mountWallpaper({ base, host: document.body });
 const effort = createEffortSlider({
-  onChange: (next) => updateSettings({ effort: next }),
+  onChange: (next) => {
+    pet?.react?.('think');
+    updateSettings({ effort: next });
+  },
 });
 document.getElementById('demo-effort-slot').append(effort.root);
 
@@ -145,15 +148,23 @@ function onOrb(id) {
   if (id === 'settings') settingsPanel.toggle();
 }
 
-function placePet() {
+function defaultPetSpot() {
+  const mobile = window.innerWidth < 720;
+  petView.size = mobile ? 112 : 168;
+  if (mobile) return { x: 8, y: Math.max(280, window.innerHeight - 430) };
+  return { x: 28, y: 268 };
+}
+
+function placePet(reset = false) {
   if (!petStage) return;
   const mobile = window.innerWidth < 720;
-  petView.size = mobile ? 124 : 180;
+  petView.size = mobile ? 112 : 168;
   pet?.resize();
-  const x = mobile ? Math.max(8, window.innerWidth - petView.size - 6) : 28;
-  const y = mobile ? 214 : 248;
-  if (pet?.moveTo) pet.moveTo(x, y);
-  else petStage.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  const saved = reset ? null : (pet?.position?.() || readPetPosition());
+  const spot = saved || defaultPetSpot();
+  const clamped = clampPetPosition(spot.x, spot.y, petView.size);
+  if (pet?.moveTo) pet.moveTo(clamped.x, clamped.y);
+  else petStage.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`;
 }
 
 async function ensurePet() {
@@ -178,12 +189,15 @@ async function ensurePet() {
   document.body.append(petStage);
   const manifest = await loadManifest(base);
   const decoded = await decodeSheet({ base, manifest, workerUrl: `${base}/miya-loop/pet-worker.js` });
+  const spot = readPetPosition() || defaultPetSpot();
   pet = createPet({
     canvas,
     bubble,
     frames: decoded.frames,
     locale: () => state.locale,
     stage: petStage,
+    x: spot.x,
+    y: spot.y,
     get size() { return petView.size; },
   });
   placePet();
@@ -225,7 +239,7 @@ document.getElementById('demo-send').addEventListener('click', () => {
   msg.append(who, body);
   document.getElementById('demo-chat').append(msg);
   input.value = '';
-  pet?.setPose('coding', 1800, true);
+  pet?.react?.('send');
 });
 
 window.addEventListener('resize', () => placePet());

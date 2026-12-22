@@ -3,7 +3,7 @@ export const LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'];
 const DICT = {
   'app.name': { 'zh-CN': '星弥主题', 'zh-TW': '星彌主題', en: 'Miya Theme', ja: 'ミヤ・テーマ', ko: '미야 테마' },
   'app.edition': { 'zh-CN': '星弥主题 2.0', 'zh-TW': '星彌主題 2.0', en: 'Miya Theme 2.0', ja: 'ミヤ・テーマ 2.0', ko: '미야 테마 2.0' },
-  'app.tagline': { 'zh-CN': '星海回眸 · 星弥', 'zh-TW': '星海回眸 · 星彌', en: 'Starlit Glance · Miya', ja: '星海の振り返り · ミヤ', ko: '별바다의 뒤돌아봄 · 미야' },
+  'app.tagline': { 'zh-CN': '星海回眸 · 星弥', 'zh-TW': '星海回眸 · 星彌', en: 'Starlight Gaze · Miya', ja: '星海のまなざし · ミヤ', ko: '별바다의 시선 · 미야' },
   'app.unofficial': { 'zh-CN': '非官方主题伴侣，不修改 Antigravity 安装文件', 'zh-TW': '非官方主題伴侶，不修改 Antigravity 安裝檔', en: 'Unofficial companion. Antigravity installation files stay untouched.', ja: '非公式テーマです。Antigravity のインストールファイルは変更しません。', ko: '비공식 테마입니다. Antigravity 설치 파일은 수정하지 않습니다.' },
   'mode.dynamic': { 'zh-CN': '动态壁纸', 'zh-TW': '動態桌布', en: 'Dynamic', ja: '動く壁紙', ko: '움직이는 배경' },
   'mode.static': { 'zh-CN': '静态壁纸', 'zh-TW': '靜態桌布', en: 'Static', ja: '静止画', ko: '정지 배경' },
@@ -54,6 +54,7 @@ const DICT = {
   'pet.curious': { 'zh-CN': '下一句会是什么呢？', 'zh-TW': '下一句會是什麼呢？', en: 'What will the next line be?', ja: '次の一行はなんだろう？', ko: '다음 문장은 뭘까?' },
   'pet.cheer': { 'zh-CN': '完成得好漂亮！', 'zh-TW': '完成得好漂亮！', en: 'That landed beautifully!', ja: 'きれいに決まったね！', ko: '정말 예쁘게 끝났어!' },
   'pet.drag': { 'zh-CN': '轻一点，我跟着你走。', 'zh-TW': '輕一點，我跟著你走。', en: 'Gently. I will follow.', ja: 'やさしくね。ついていくよ。', ko: '살살. 따라갈게.' },
+  'pet.think': { 'zh-CN': '我在认真想。', 'zh-TW': '我在認真想。', en: 'Thinking it through.', ja: 'ちゃんと考えてるよ。', ko: '곰곰이 생각 중이야.' },
   'dock.hint': { 'zh-CN': '悬停可展开快捷光球', 'zh-TW': '懸停可展開快捷光球', en: 'Hover for quick controls', ja: 'ホバーでクイック操作', ko: '마우스를 올리면 빠른 조작' },
   'status.connected': { 'zh-CN': '星弥已接入', 'zh-TW': '星彌已接入', en: 'Miya is connected', ja: 'ミヤが接続しました', ko: '미야가 연결되었습니다' },
   'status.waiting': { 'zh-CN': '等待 Antigravity', 'zh-TW': '等待 Antigravity', en: 'Waiting for Antigravity', ja: 'Antigravity を待機中', ko: 'Antigravity 대기 중' },

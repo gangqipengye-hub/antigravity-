@@ -1,7 +1,7 @@
 import { normalizeLocale, t } from './i18n.js';
 import { playSplash } from './splash-choreography.js';
 import { mountWallpaper } from './wallpaper.js';
-import { createPet, decodeSheet, loadManifest } from './pet-engine.js';
+import { clampPetPosition, createPet, decodeSheet, loadManifest, readPetPosition } from './pet-engine.js';
 import { findComposer } from './compact.js';
 import {
   apiFetch,
@@ -70,7 +70,10 @@ export async function mount(config) {
   const effort = bindHostEffort({
     locale: () => locale,
     effort: settings.effort,
-    onChange: (next) => updateSettings({ effort: next }),
+    onChange: (next) => {
+      pet?.react?.('think');
+      updateSettings({ effort: next });
+    },
     onFallback: () => {
       dock.root.dataset.note = t(locale, 'effort.fallback');
     },
@@ -108,17 +111,23 @@ export async function mount(config) {
         manifest,
         workerUrl: `${base}/miya-loop/pet-worker.js`,
       });
+      const saved = readPetPosition();
+      const spot = clampPetPosition(
+        saved?.x ?? Math.max(16, window.innerWidth - 220),
+        saved?.y ?? Math.max(16, window.innerHeight - 250),
+        168,
+      );
       pet = createPet({
         canvas,
         bubble,
         frames: decoded.frames,
         locale: () => locale,
         stage: petStage,
-        x: Math.max(16, window.innerWidth - 220),
-        y: Math.max(16, window.innerHeight - 250),
-        size: 176,
+        x: spot.x,
+        y: spot.y,
+        size: 168,
       });
-      petStage.style.transform = `translate3d(${Math.max(16, window.innerWidth - 220)}px, ${Math.max(16, window.innerHeight - 250)}px, 0)`;
+      pet.moveTo(spot.x, spot.y);
     } catch (error) {
       console.warn('[miya] pet unavailable', error);
     }
@@ -229,12 +238,36 @@ export async function mount(config) {
     }
   }
 
+  function onHostResize() {
+    if (!pet) return;
+    const pos = pet.position();
+    const next = clampPetPosition(pos.x, pos.y, 168);
+    pet.moveTo(next.x, next.y);
+  }
+
+  function bindPetReactions() {
+    document.addEventListener('click', (event) => {
+      const send = event.target?.closest?.('[data-testid="send-button"], button[aria-label*="Send" i], button[aria-label*="发送"]');
+      if (send) pet?.react?.('send');
+    }, true);
+  }
+
+  let thinking = false;
+  function pollThinking() {
+    const busy = Boolean(document.querySelector('[aria-busy="true"], [data-thinking="true"]'));
+    if (busy && !thinking) pet?.react?.('think');
+    thinking = busy;
+  }
+
   paint();
   await ensurePet();
   connectEvents();
   pollContext();
+  bindPetReactions();
+  window.addEventListener('resize', onHostResize);
   const contextTimer = setInterval(pollContext, 2500);
   const elevateTimer = setInterval(elevateApp, 2000);
+  const thinkTimer = setInterval(pollThinking, 1200);
 
   if (settings.splash !== 'off') {
     playSplash({
@@ -249,6 +282,8 @@ export async function mount(config) {
     destroy() {
       clearInterval(contextTimer);
       clearInterval(elevateTimer);
+      clearInterval(thinkTimer);
+      window.removeEventListener('resize', onHostResize);
       wallpaper.destroy();
       effort.destroy();
       peek.destroy();

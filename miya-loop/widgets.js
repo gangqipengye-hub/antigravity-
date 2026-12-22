@@ -348,25 +348,103 @@ export function createComposerPeek(options) {
   let startY = 0;
   let orbArmAt = 0;
 
+  function perchSize() {
+    return window.innerWidth < 720 ? 84 : 120;
+  }
+
+  function clampPeek(left, top, size = perchSize()) {
+    const maxLeft = Math.max(8, window.innerWidth - size - 8);
+    const maxTop = Math.max(8, window.innerHeight - size - 8);
+    return {
+      left: Math.min(maxLeft, Math.max(8, left)),
+      top: Math.min(maxTop, Math.max(8, top)),
+    };
+  }
+
+  function layoutOrbs() {
+    const size = perchSize();
+    const rect = root.getBoundingClientRect();
+    const narrow = window.innerWidth < 720;
+    const radius = narrow ? 78 : 112;
+    const orb = narrow ? 42 : 48;
+    const gap = orb + 8;
+    const cx = rect.left + size / 2;
+    const cy = rect.top + size * 0.22;
+    const angles = narrow ? [-176, -140, -104, -68, -32] : [-172, -132, -90, -48, -8];
+    const points = narrow
+      ? angles.map((_, index) => {
+        const dock = document.getElementById('miya-ctx-dock')?.getBoundingClientRect();
+        const ceiling = dock ? dock.top - orb / 2 - 8 : rect.top - orb / 2 - 8;
+        return {
+          x: rect.right - (angles.length - index) * (orb + 8) + orb / 2,
+          y: Math.min(rect.top - orb / 2 - 8, ceiling),
+        };
+      })
+      : angles.map((angle) => {
+        const rad = (angle * Math.PI) / 180;
+        return { x: cx + Math.cos(rad) * radius, y: cy + Math.sin(rad) * radius };
+      });
+    const minX = Math.min(...points.map((point) => point.x));
+    const maxX = Math.max(...points.map((point) => point.x));
+    let shiftX = 0;
+    if (maxX > window.innerWidth - orb / 2 - 6) shiftX -= maxX - (window.innerWidth - orb / 2 - 6);
+    if (minX + shiftX < orb / 2 + 6) shiftX += (orb / 2 + 6) - (minX + shiftX);
+    for (const point of points) point.x += shiftX;
+    for (let pass = 0; pass < 4; pass += 1) {
+      for (let i = 0; i < points.length; i += 1) {
+        for (let j = i + 1; j < points.length; j += 1) {
+          const dx = points[j].x - points[i].x;
+          const dy = points[j].y - points[i].y;
+          const dist = Math.hypot(dx, dy) || 0.01;
+          if (dist >= gap) continue;
+          const push = (gap - dist) / 2;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          points[i].x -= ux * push;
+          points[i].y -= uy * push;
+          points[j].x += ux * push;
+          points[j].y += uy * push;
+        }
+      }
+    }
+    buttons.forEach((item, index) => {
+      const x = Math.min(window.innerWidth - orb / 2 - 6, Math.max(orb / 2 + 6, points[index].x));
+      const y = Math.min(window.innerHeight - orb / 2 - 6, Math.max(orb / 2 + 6, points[index].y));
+      item.button.style.width = `${orb}px`;
+      item.button.style.height = `${orb}px`;
+      item.button.style.margin = `${-orb / 2}px 0 0 ${-orb / 2}px`;
+      item.button.style.setProperty('--orb-x', `${x - rect.left - size / 2}px`);
+      item.button.style.setProperty('--orb-y', `${y - rect.top - 8}px`);
+    });
+  }
+
   function placeDefault() {
     const composer = options.findComposer?.();
+    const size = perchSize();
+    root.style.width = `${size}px`;
+    root.style.height = `${size}px`;
+    sprite.style.width = `${size}px`;
+    sprite.style.height = `${size}px`;
     if (composer && docked) {
       const rect = composer.getBoundingClientRect();
       const narrow = window.innerWidth < 720;
-      const perch = narrow ? 88 : 128;
-      root.style.width = `${perch}px`;
-      root.style.height = `${perch}px`;
-      sprite.style.width = `${perch}px`;
-      sprite.style.height = `${perch}px`;
-      const maxLeft = Math.max(12, window.innerWidth - perch - 12);
-      const preferred = narrow ? rect.right - perch - 4 : rect.right - 228;
-      root.style.left = `${Math.min(maxLeft, Math.max(12, preferred))}px`;
-      root.style.top = `${Math.max(12, rect.top - (narrow ? 78 : 118))}px`;
+      const preferred = narrow ? rect.right - size - 8 : rect.right - size - 108;
+      const placed = clampPeek(preferred, rect.top - (narrow ? 72 : 108), size);
+      root.style.left = `${placed.left}px`;
+      root.style.top = `${placed.top}px`;
       root.classList.add('is-docked');
-    } else if (!root.style.left) {
-      root.style.left = `${Math.max(12, window.innerWidth - 180)}px`;
-      root.style.top = `${Math.max(12, window.innerHeight - 220)}px`;
+    } else {
+      const currentLeft = Number.parseFloat(root.style.left);
+      const currentTop = Number.parseFloat(root.style.top);
+      const placed = clampPeek(
+        Number.isFinite(currentLeft) ? currentLeft : window.innerWidth - size - 24,
+        Number.isFinite(currentTop) ? currentTop : window.innerHeight - size - 36,
+        size,
+      );
+      root.style.left = `${placed.left}px`;
+      root.style.top = `${placed.top}px`;
     }
+    layoutOrbs();
   }
 
   function render(locale) {
@@ -389,8 +467,10 @@ export function createComposerPeek(options) {
   sprite.addEventListener('pointermove', (event) => {
     if (!dragging) return;
     if (Math.hypot(event.clientX - startX, event.clientY - startY) > 4) dragged = true;
-    root.style.left = `${event.clientX - offsetX}px`;
-    root.style.top = `${event.clientY - offsetY}px`;
+    const placed = clampPeek(event.clientX - offsetX, event.clientY - offsetY);
+    root.style.left = `${placed.left}px`;
+    root.style.top = `${placed.top}px`;
+    layoutOrbs();
   });
   const endDrag = () => {
     if (!dragging) return;
@@ -421,7 +501,8 @@ export function createComposerPeek(options) {
     pop.hidden = true;
   });
 
-  const follow = setInterval(placeDefault, 500);
+  const follow = setInterval(placeDefault, 400);
+  window.addEventListener('resize', placeDefault);
   placeDefault();
   const dismissTouchOrbs = (event) => {
     if (event.pointerType === 'mouse') return;
@@ -442,6 +523,7 @@ export function createComposerPeek(options) {
     },
     destroy() {
       clearInterval(follow);
+      window.removeEventListener('resize', placeDefault);
       document.removeEventListener('pointerdown', dismissTouchOrbs, true);
       root.remove();
     },

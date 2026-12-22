@@ -12,7 +12,7 @@ function makeLayer(tag) {
   if (tag === 'video') {
     node.muted = true;
     node.defaultMuted = true;
-    node.loop = true;
+    node.loop = false;
     node.playsInline = true;
     node.autoplay = true;
     node.setAttribute('playsinline', '');
@@ -46,11 +46,16 @@ export function mountWallpaper(options) {
   let frontVideo = videoA;
   let backVideo = videoB;
   let currentKey = '';
+  let lastTheme = null;
+  let lastSettings = null;
   let particles = [];
   let raf = 0;
   let running = true;
+  let wantVideo = false;
+  let crossing = false;
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-  const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reduced = () => Boolean(motion?.matches);
 
   function resize() {
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -59,12 +64,12 @@ export function mountWallpaper(options) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (particles.length === 0) {
-      particles = Array.from({ length: 70 }, () => ({
+      particles = Array.from({ length: 42 }, () => ({
         x: Math.random(),
         y: Math.random(),
-        r: 0.4 + Math.random() * 1.5,
-        vx: -0.008 - Math.random() * 0.012,
-        vy: 0.004 + Math.random() * 0.01,
+        r: 0.4 + Math.random() * 1.3,
+        vx: -0.006 - Math.random() * 0.01,
+        vy: 0.003 + Math.random() * 0.008,
         p: Math.random() * Math.PI * 2,
       }));
     }
@@ -72,6 +77,10 @@ export function mountWallpaper(options) {
 
   function draw(now) {
     if (!running) return;
+    if (document.hidden || reduced()) {
+      raf = requestAnimationFrame(draw);
+      return;
+    }
     const ctx = canvas.getContext('2d');
     const w = root.clientWidth;
     const h = root.clientHeight;
@@ -82,7 +91,7 @@ export function mountWallpaper(options) {
       if (p.x < -0.02) p.x = 1.02;
       if (p.y > 1.02) p.y = -0.02;
       const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(now / 400 + p.p));
-      ctx.fillStyle = `rgba(214, 226, 255, ${0.55 * twinkle})`;
+      ctx.fillStyle = `rgba(214, 226, 255, ${0.42 * twinkle})`;
       ctx.beginPath();
       ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
       ctx.fill();
@@ -90,16 +99,78 @@ export function mountWallpaper(options) {
     raf = requestAnimationFrame(draw);
   }
 
-  function crossfade(showVideo) {
-    frontVideo.classList.toggle('is-front', showVideo);
+  function showStill() {
+    frontVideo.classList.remove('is-front');
     backVideo.classList.remove('is-front');
-    frontStill.classList.toggle('is-front', !showVideo);
+    frontVideo.pause();
+    backVideo.pause();
+    frontStill.classList.add('is-front');
     backStill.classList.remove('is-front');
+  }
+
+  function showVideo() {
+    frontStill.classList.add('is-under');
+    frontVideo.classList.add('is-front');
+    backVideo.classList.remove('is-front');
+  }
+
+  async function playSafe(video) {
+    try {
+      await video.play();
+      return !video.paused;
+    } catch {
+      return false;
+    }
+  }
+
+  async function crossLoop() {
+    if (!wantVideo || crossing || reduced()) return;
+    const active = frontVideo;
+    if (!active.duration || active.duration - active.currentTime > 0.42) return;
+    crossing = true;
+    const incoming = backVideo;
+    incoming.src = active.currentSrc || active.src;
+    incoming.currentTime = 0;
+    const ok = await playSafe(incoming);
+    if (!ok || !wantVideo) {
+      crossing = false;
+      if (!ok) showStill();
+      return;
+    }
+    incoming.classList.add('is-front');
+    active.classList.remove('is-front');
+    const swap = frontVideo;
+    frontVideo = incoming;
+    backVideo = swap;
+    setTimeout(() => {
+      backVideo.pause();
+      crossing = false;
+    }, 480);
+  }
+
+  function onTime() {
+    crossLoop().catch(() => { crossing = false; });
+  }
+
+  function onVideoFail() {
+    if (!wantVideo) return;
+    wantVideo = false;
+    showStill();
+  }
+
+  for (const video of [videoA, videoB]) {
+    video.addEventListener('timeupdate', onTime);
+    video.addEventListener('error', onVideoFail);
+    video.addEventListener('ended', () => {
+      if (video === frontVideo) crossLoop().catch(() => {});
+    });
   }
 
   async function show(theme, settings) {
     applyVars(document.documentElement, settings);
     if (!theme) return;
+    lastTheme = theme;
+    lastSettings = settings;
     const useVideo = settings.mode === 'dynamic' && theme.dynamicUrl && !reduced();
     const key = `${theme.id}:${useVideo ? 'dynamic' : 'static'}:${theme.staticUrl || ''}:${theme.dynamicUrl || ''}`;
     if (key === currentKey) {
@@ -107,38 +178,48 @@ export function mountWallpaper(options) {
       return;
     }
     currentKey = key;
+    wantVideo = Boolean(useVideo);
+    crossing = false;
     const stillUrl = theme.staticUrl || theme.previewUrl;
     const nextStill = backStill;
+    if (stillUrl) {
+      nextStill.src = `${options.base}${stillUrl}`;
+      frontStill.classList.remove('is-front', 'is-under');
+      nextStill.classList.add('is-front');
+      const swapStill = frontStill;
+      frontStill = nextStill;
+      backStill = swapStill;
+    }
+    if (!useVideo) {
+      showStill();
+      return;
+    }
     const nextVideo = backVideo;
-    if (stillUrl) nextStill.src = `${options.base}${stillUrl}`;
-    if (useVideo) {
-      nextVideo.src = `${options.base}${theme.dynamicUrl}`;
-      try { await nextVideo.play(); } catch { /* autoplay can wait for mute */ }
-    } else {
-      nextVideo.pause();
+    nextVideo.src = `${options.base}${theme.dynamicUrl}`;
+    const played = await playSafe(nextVideo);
+    if (!played || nextVideo.error) {
+      wantVideo = false;
+      showStill();
+      return;
     }
-    nextStill.classList.add('is-front');
-    frontStill.classList.remove('is-front');
-    if (useVideo) {
-      nextVideo.classList.add('is-front');
-      frontVideo.classList.remove('is-front');
-      frontVideo.pause();
-    } else {
-      frontVideo.classList.remove('is-front');
-      nextVideo.classList.remove('is-front');
-      frontVideo.pause();
-    }
-    const swapStill = frontStill;
-    frontStill = nextStill;
-    backStill = swapStill;
+    frontVideo.classList.remove('is-front');
+    frontVideo.pause();
+    nextVideo.classList.add('is-front');
+    frontStill.classList.add('is-under');
     const swapVideo = frontVideo;
     frontVideo = nextVideo;
     backVideo = swapVideo;
-    crossfade(Boolean(useVideo));
+    showVideo();
+  }
+
+  function onMotionChange() {
+    currentKey = '';
+    if (lastTheme && lastSettings) show(lastTheme, lastSettings).catch(() => {});
   }
 
   resize();
   globalThis.addEventListener('resize', resize);
+  motion?.addEventListener?.('change', onMotionChange);
   raf = requestAnimationFrame(draw);
 
   return {
@@ -149,6 +230,7 @@ export function mountWallpaper(options) {
       running = false;
       cancelAnimationFrame(raf);
       globalThis.removeEventListener('resize', resize);
+      motion?.removeEventListener?.('change', onMotionChange);
       root.remove();
     },
   };

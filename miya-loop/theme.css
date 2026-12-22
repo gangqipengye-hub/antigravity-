@@ -43,19 +43,23 @@ html.miya-on.miya-glass-surfaces [role="dialog"] {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 68% 42%;
   opacity: 0;
-  transition: opacity 700ms ease;
+  transition: opacity 420ms ease;
   filter: brightness(var(--miya-brightness)) saturate(1.06);
 }
 
 .miya-wall-layer.is-front { opacity: 1; }
+.miya-wall-layer.is-under { opacity: 1; z-index: 0; }
+video.miya-wall-layer { z-index: 1; }
 
 .miya-wall-veil {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background:
-    radial-gradient(1200px 700px at 78% 18%, rgba(125, 211, 252, 0.12), transparent 55%),
-    linear-gradient(180deg, rgba(5, 4, 16, 0.18), rgba(5, 4, 16, 0.42));
+    linear-gradient(180deg, rgba(6, 4, 18, 0.28), transparent 18%),
+    linear-gradient(0deg, rgba(6, 4, 18, 0.34), transparent 22%);
 }
 
 .miya-stardust {
@@ -67,15 +71,14 @@ html.miya-on.miya-glass-surfaces [role="dialog"] {
 
 html[data-miya-material="crystal"] .miya-wall-veil {
   background:
-    radial-gradient(900px 520px at 70% 20%, rgba(196, 181, 253, 0.2), transparent 60%),
-    linear-gradient(180deg, rgba(12, 8, 32, 0.12), rgba(8, 6, 24, 0.4));
+    linear-gradient(180deg, rgba(16, 10, 36, 0.24), transparent 18%),
+    linear-gradient(0deg, rgba(12, 8, 28, 0.32), transparent 22%);
 }
 
 html[data-miya-material="aurora"] .miya-wall-veil {
   background:
-    radial-gradient(800px 480px at 20% 10%, rgba(45, 212, 191, 0.16), transparent 55%),
-    radial-gradient(900px 520px at 86% 30%, rgba(232, 121, 249, 0.16), transparent 58%),
-    linear-gradient(180deg, rgba(4, 10, 22, 0.16), rgba(6, 4, 18, 0.4));
+    linear-gradient(180deg, rgba(4, 14, 24, 0.24), transparent 18%),
+    linear-gradient(0deg, rgba(6, 8, 22, 0.32), transparent 22%);
 }
 
 .miya-glass,
@@ -87,12 +90,15 @@ html[data-miya-material="aurora"] .miya-wall-veil {
 .demo-card,
 .demo-composer,
 .demo-top {
-  background: rgba(12, 10, 32, var(--miya-glass-alpha));
-  border: 1px solid var(--miya-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 42%),
+    rgba(10, 8, 28, max(0.58, var(--miya-glass-alpha)));
+  border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: var(--miya-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(var(--miya-blur)) saturate(1.4);
-  -webkit-backdrop-filter: blur(var(--miya-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--miya-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--miya-blur)) saturate(1.35);
   color: var(--miya-ink);
+  text-shadow: 0 1px 2px rgba(4, 3, 14, 0.45);
 }
 
 html[data-miya-material="crystal"] .miya-glass,
@@ -166,8 +172,9 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-ctx {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: 118px;
+  left: 18px;
+  right: auto;
   z-index: 2147483001;
   width: 220px;
   padding: 12px 12px 10px;
@@ -202,21 +209,21 @@ html[data-miya-material="aurora"] .demo-top {
 #miya-composer-peek {
   position: fixed;
   z-index: 2147483002;
-  width: 128px;
-  height: 128px;
+  width: 120px;
+  height: 120px;
   transition: left 280ms cubic-bezier(.2, .8, .2, 1), top 280ms cubic-bezier(.2, .8, .2, 1);
 }
 
 .miya-peek-sprite {
-  width: 128px;
-  height: 128px;
+  width: 120px;
+  height: 120px;
   background-image: url("/miya-loop/sheets/miya_chibi_sheet_rgba.webp");
   background-size: 400% 200%;
   background-position: 66.666% 0%;
   background-repeat: no-repeat;
   filter: drop-shadow(0 10px 18px rgba(8, 6, 24, 0.45));
   cursor: grab;
-  animation: miya-bob 3.4s ease-in-out infinite;
+  animation: miya-bob 3.6s ease-in-out infinite;
 }
 
 .miya-orbs {
@@ -230,17 +237,18 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-orb {
   position: absolute;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.85), rgba(125, 211, 252, 0.35) 36%, rgba(76, 29, 149, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.92), rgba(125, 211, 252, 0.42) 36%, rgba(49, 28, 112, 0.88));
   color: white;
-  font: 700 10px/1.1 "Segoe UI", "PingFang SC", sans-serif;
-  box-shadow: 0 0 18px rgba(125, 211, 252, 0.45);
+  font: 700 11px/1.05 "Segoe UI", "PingFang SC", sans-serif;
+  text-shadow: 0 1px 2px rgba(8, 6, 24, 0.7);
+  box-shadow: 0 0 16px rgba(125, 211, 252, 0.4);
   opacity: 0;
-  transform: translate(0, 18px) scale(0.6);
+  transform: translate(0, 12px) scale(0.6);
   transition: transform 280ms ease, opacity 220ms ease;
   cursor: pointer;
   pointer-events: none;
@@ -250,18 +258,8 @@ html[data-miya-material="aurora"] .demo-top {
 #miya-composer-peek:focus-within .miya-orb {
   opacity: 1;
   pointer-events: auto;
+  transform: translate(var(--orb-x, 0px), var(--orb-y, -72px)) scale(1);
 }
-
-#miya-composer-peek.is-hot .miya-orb:nth-child(1),
-#miya-composer-peek:focus-within .miya-orb:nth-child(1) { transform: translate(-86px, -28px) scale(1); }
-#miya-composer-peek.is-hot .miya-orb:nth-child(2),
-#miya-composer-peek:focus-within .miya-orb:nth-child(2) { transform: translate(-52px, -78px) scale(1); }
-#miya-composer-peek.is-hot .miya-orb:nth-child(3),
-#miya-composer-peek:focus-within .miya-orb:nth-child(3) { transform: translate(0, -98px) scale(1); }
-#miya-composer-peek.is-hot .miya-orb:nth-child(4),
-#miya-composer-peek:focus-within .miya-orb:nth-child(4) { transform: translate(52px, -78px) scale(1); }
-#miya-composer-peek.is-hot .miya-orb:nth-child(5),
-#miya-composer-peek:focus-within .miya-orb:nth-child(5) { transform: translate(86px, -28px) scale(1); }
 
 .miya-orb-pop {
   position: absolute;
@@ -277,8 +275,8 @@ html[data-miya-material="aurora"] .demo-top {
   left: 0;
   top: 0;
   z-index: 2147483003;
-  width: 190px;
-  height: 210px;
+  width: 196px;
+  height: 228px;
   pointer-events: none;
 }
 
@@ -301,11 +299,12 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-settings {
   position: fixed;
-  top: 72px;
-  right: 16px;
+  top: 96px;
+  left: 18px;
+  right: auto;
   z-index: 2147483004;
   width: min(360px, calc(100vw - 24px));
-  max-height: calc(100vh - 96px);
+  max-height: calc(100vh - 120px);
   overflow: auto;
   border-radius: 22px;
   padding: 14px;
@@ -410,6 +409,22 @@ html[data-miya-material="aurora"] .demo-top {
 @keyframes miya-pop {
   from { transform: translateX(-50%) translateY(6px) scale(0.96); opacity: 0; }
   to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+}
+
+@media (max-width: 720px) {
+  .miya-ctx {
+    top: auto;
+    left: 12px;
+    bottom: 168px;
+    width: min(188px, calc(100vw - 120px));
+  }
+  .miya-settings {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100vh - 24px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

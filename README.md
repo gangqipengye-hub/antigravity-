@@ -47,7 +47,7 @@ node .\uninstall.mjs
 ## 功能 · Features
 
 - **双层壁纸库**：`themes/gallery/catalog.json` 支持动态 MP4 / 静态 JPG 切换、本地导入 MP4/WebM/JPG/PNG/WebP、自动轮换，以及 `/api/wallpaper/download`。
-- **动态画面**：`<video autoplay muted loop playsinline>` 与静态图层交叉淡入，星尘粒子叠加，可调磨砂材质、模糊和背景亮度。
+- **动态画面**：默认使用星海回眸杰作循环。视频铺满窗口且不拉伸，片尾交叉淡入以实现无缝循环；无法播放或系统要求减少动态时回退到静态图。可读性遮罩只加在界面文字附近，壁纸主体保持可见。
 - **浏览器预览**：`/demo` 在未启动 Antigravity 时也能预览壁纸、磨砂界面、晶簇开场和桌宠。
 - **星弥桌宠**：Win32 + WebView2 透明悬浮窗；WebView2 不可用时回退到分层精灵窗。画布用 Worker + `createImageBitmap` 解码 `miya_chibi_sheet_rgba.webp`，带呼吸、漂浮、点击星屑、弹簧拖拽和中/英/日/韩气泡。
 - **输入框栖息**：`#miya-composer-peek` 使用 `perch` 精灵，可磁吸停靠；悬停出现 5 个快捷光球（材质 / 模糊 / 亮度 / 重播开场 / 设置）。

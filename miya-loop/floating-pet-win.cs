@@ -121,6 +121,7 @@ namespace MiyaPet
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Left = area.Right - Width - 24;
             Top = area.Bottom - Height - 24;
+            RestorePosition();
 
             webView = new WebView2();
             webView.Dock = DockStyle.Fill;
@@ -128,7 +129,7 @@ namespace MiyaPet
             Controls.Add(webView);
 
             hitTimer = new Timer();
-            hitTimer.Interval = 40;
+            hitTimer.Interval = 80;
             hitTimer.Tick += OnHitTick;
 
             Load += OnLoaded;
@@ -204,6 +205,55 @@ namespace MiyaPet
             else if (json.IndexOf("\"type\":\"dragend\"", StringComparison.Ordinal) >= 0)
             {
                 dragging = false;
+                ClampToScreen();
+                SavePosition();
+            }
+        }
+
+        private void ClampToScreen()
+        {
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Left = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
+            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        }
+
+        private static string PositionPath()
+        {
+            string dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "AntigravityMiyaTheme");
+            System.IO.Directory.CreateDirectory(dir);
+            return System.IO.Path.Combine(dir, "pet-pos.txt");
+        }
+
+        private void SavePosition()
+        {
+            try
+            {
+                System.IO.File.WriteAllText(PositionPath(), Left.ToString(CultureInfo.InvariantCulture) + "," + Top.ToString(CultureInfo.InvariantCulture));
+            }
+            catch
+            {
+            }
+        }
+
+        private void RestorePosition()
+        {
+            try
+            {
+                string raw = System.IO.File.ReadAllText(PositionPath());
+                string[] parts = raw.Split(',');
+                int x;
+                int y;
+                if (parts.Length == 2 && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out x) && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out y))
+                {
+                    Left = x;
+                    Top = y;
+                    ClampToScreen();
+                }
+            }
+            catch
+            {
             }
         }
 
@@ -256,10 +306,11 @@ namespace MiyaPet
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Left = area.Right - Width - 24;
             Top = area.Bottom - Height - 24;
+            RestoreLayeredPosition();
 
             sheet = LoadSheet(opt.Sheet);
             anim = new Timer();
-            anim.Interval = 16;
+            anim.Interval = 33;
             anim.Tick += OnTick;
             anim.Start();
 
@@ -276,6 +327,28 @@ namespace MiyaPet
                 CreateParams cp = base.CreateParams;
                 cp.ExStyle |= Native.WS_EX_TOOLWINDOW;
                 return cp;
+            }
+        }
+
+        private void RestoreLayeredPosition()
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AntigravityMiyaTheme", "pet-pos.txt");
+                string[] parts = System.IO.File.ReadAllText(path).Split(',');
+                int x;
+                int y;
+                if (parts.Length == 2 && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out x) && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out y))
+                {
+                    Left = x;
+                    Top = y;
+                    Rectangle area = Screen.FromControl(this).WorkingArea;
+                    Left = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
+                    Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+                }
+            }
+            catch
+            {
             }
         }
 
@@ -316,12 +389,24 @@ namespace MiyaPet
             if (!dragging) return;
             Left += e.X - dragOffset.X;
             Top += e.Y - dragOffset.Y;
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Left = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
+            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
         }
 
         private void OnMouseUp(object sender, MouseEventArgs e)
         {
             if (!dragging) return;
             dragging = false;
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AntigravityMiyaTheme");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "pet-pos.txt"), Left.ToString(CultureInfo.InvariantCulture) + "," + Top.ToString(CultureInfo.InvariantCulture));
+            }
+            catch
+            {
+            }
             if (Math.Abs(e.X - dragOffset.X) < 4 && Math.Abs(e.Y - dragOffset.Y) < 4)
             {
                 poseIndex = 4 + rng.Next(0, 3);
