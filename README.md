@@ -93,6 +93,14 @@ tests/companion.test.mjs        node --test suite
 
 素材：
 
+默认壁纸 · Default hero wallpaper, `starlight-gaze` / Starlight Gaze · Miya / 星海回眸 · 星弥:
+
+- `themes/starlight-miya/starlight_miya_masterpiece_16x9.jpg`
+- `themes/starlight-miya/starlight_miya_masterpiece_16x9.mp4`
+- `themes/gallery/preview_masterpiece.jpg`
+
+仍可在壁纸库中切换的初版 · Earlier wallpaper, still selectable as `starlight-miya`:
+
 - `themes/starlight-miya/starlight_miya_16x9.jpg`
 - `themes/starlight-miya/starlight_miya_16x9.mp4`
 - `themes/gallery/preview_starlight.jpg`

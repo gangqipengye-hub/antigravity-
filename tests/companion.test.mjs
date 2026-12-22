@@ -148,8 +148,15 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
     assert.equal(badOrigin.status, 403);
 
     const catalog = await fetch(`${base}/api/catalog`).then((res) => res.json());
-    assert.equal(catalog.themes[0].id, 'starlight-miya');
-    assert.equal(catalog.themes[0].dynamicUrl, '/media/builtin/starlight-miya/dynamic');
+    assert.equal(catalog.defaultTheme, 'starlight-gaze');
+    assert.equal(catalog.active.id, 'starlight-gaze');
+    assert.equal(catalog.themes[0].id, 'starlight-gaze');
+    assert.equal(catalog.themes[0].title.en, 'Starlight Gaze · Miya');
+    assert.equal(catalog.themes[0].title['zh-CN'], '星海回眸 · 星弥');
+    assert.equal(catalog.themes[0].dynamicUrl, '/media/builtin/starlight-gaze/dynamic');
+    assert.equal(catalog.themes[0].staticUrl, '/media/builtin/starlight-gaze/static');
+    assert.equal(catalog.themes[0].previewUrl, '/media/builtin/starlight-gaze/preview');
+    assert.equal(catalog.themes.some((theme) => theme.id === 'starlight-miya'), true);
     assert.equal(catalog.active.mode, 'dynamic');
 
     const settings = await fetch(`${base}/api/settings`, {
@@ -205,18 +212,21 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
     assert.equal(importedBody.theme.hasStatic, true);
     assert.equal(importedBody.settings.themeId, importedBody.theme.id);
 
-    const download = await fetch(`${base}/api/wallpaper/download?id=starlight-miya&variant=static`);
+    const download = await fetch(`${base}/api/wallpaper/download?id=starlight-gaze&variant=static`);
     assert.equal(download.status, 200);
     assert.match(download.headers.get('content-disposition') || '', /attachment/);
     const bytes = Buffer.from(await download.arrayBuffer());
     assert.equal(bytes[0], 0xff);
     assert.equal(bytes[1], 0xd8);
 
-    const range = await fetch(`${base}/media/builtin/starlight-miya/dynamic`, {
+    const range = await fetch(`${base}/media/builtin/starlight-gaze/dynamic`, {
       headers: { Range: 'bytes=0-15' },
     });
     assert.equal(range.status, 206);
     assert.equal((await range.arrayBuffer()).byteLength, 16);
+
+    const previous = await fetch(`${base}/media/builtin/starlight-miya/static`);
+    assert.equal(previous.status, 200);
 
     const demo = await fetch(`${base}/demo`);
     assert.equal(demo.status, 200);
@@ -311,9 +321,16 @@ test('sprite manifest and sheet dimensions stay intact', async () => {
   const size = readWebpSize(webp);
   assert.deepEqual(size, { width: 1920, height: 960, alpha: true });
   await fs.access(path.join(ROOT, 'miya-loop', 'sheets', manifest.fallbackPng));
+  await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_masterpiece_16x9.mp4'));
+  await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_masterpiece_16x9.jpg'));
+  await fs.access(path.join(ROOT, 'themes', 'gallery', 'preview_masterpiece.jpg'));
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.mp4'));
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.jpg'));
   await fs.access(path.join(ROOT, 'themes', 'gallery', 'preview_starlight.jpg'));
+
+  const catalogFile = JSON.parse(await fs.readFile(path.join(ROOT, 'themes', 'gallery', 'catalog.json'), 'utf8'));
+  assert.equal(catalogFile.defaultTheme, 'starlight-gaze');
+  assert.deepEqual(catalogFile.themes.map((theme) => theme.id), ['starlight-gaze', 'starlight-miya']);
 
   assert.equal(sniffMedia(PNG_1X1).ext, '.png');
   assert.equal(sniffMedia(Buffer.from('not-a-file!!!!')), null);

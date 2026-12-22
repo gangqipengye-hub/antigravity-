@@ -1,13 +1,27 @@
 {
   "version": 2,
-  "defaultTheme": "starlight-miya",
+  "defaultTheme": "starlight-gaze",
   "themes": [
     {
-      "id": "starlight-miya",
+      "id": "starlight-gaze",
       "builtin": true,
       "title": {
         "zh-CN": "星海回眸 · 星弥",
         "zh-TW": "星海回眸 · 星彌",
+        "en": "Starlight Gaze · Miya",
+        "ja": "星海のまなざし · ミヤ",
+        "ko": "별바다의 시선 · 미야"
+      },
+      "preview": "themes/gallery/preview_masterpiece.jpg",
+      "static": "themes/starlight-miya/starlight_miya_masterpiece_16x9.jpg",
+      "dynamic": "themes/starlight-miya/starlight_miya_masterpiece_16x9.mp4"
+    },
+    {
+      "id": "starlight-miya",
+      "builtin": true,
+      "title": {
+        "zh-CN": "星海回眸 · 星弥（初版）",
+        "zh-TW": "星海回眸 · 星彌（初版）",
         "en": "Starlit Glance · Miya",
         "ja": "星海の振り返り · ミヤ",
         "ko": "별바다의 뒤돌아봄 · 미야"
