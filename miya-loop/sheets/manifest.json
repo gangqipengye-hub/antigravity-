@@ -1,0 +1,21 @@
+{
+  "id": "miya-chibi",
+  "image": "miya_chibi_sheet_rgba.webp",
+  "fallbackPng": "miya_chibi_sheet_rgba.png",
+  "width": 1920,
+  "height": 960,
+  "cellWidth": 480,
+  "cellHeight": 480,
+  "columns": 4,
+  "rows": 2,
+  "sprites": [
+    { "name": "wave", "column": 0, "row": 0 },
+    { "name": "idle", "column": 1, "row": 0 },
+    { "name": "perch", "column": 2, "row": 0 },
+    { "name": "coding", "column": 3, "row": 0 },
+    { "name": "star_hop", "column": 0, "row": 1 },
+    { "name": "sleepy", "column": 1, "row": 1 },
+    { "name": "curious", "column": 2, "row": 1 },
+    { "name": "cheer", "column": 3, "row": 1 }
+  ]
+}

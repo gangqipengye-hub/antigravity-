@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>星弥主题 2.0 · 预览</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23120f28'/%3E%3Cpath d='M16 4l2.2 7.2L26 12l-6 4.2L22 24l-6-4.2L10 24l2-7.8L6 12l7.8-.8z' fill='%23f6d58a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/miya-loop/theme.css">
+  <link rel="stylesheet" href="/demo/preview.css">
+</head>
+<body class="demo-body">
+  <header class="demo-top">
+    <div>
+      <p class="demo-kicker" id="demo-kicker">浏览器预览</p>
+      <h1 id="demo-title">星弥主题 2.0</h1>
+      <p class="demo-sub" id="demo-sub">星海回眸 · 星弥</p>
+    </div>
+    <div class="demo-top-actions">
+      <label class="demo-lang">
+        <span id="demo-lang-label">语言</span>
+        <select id="demo-locale">
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </label>
+      <button type="button" class="miya-btn" id="demo-settings-btn">设置</button>
+    </div>
+  </header>
+
+  <main class="demo-main">
+    <section class="demo-card" id="demo-chat">
+      <div class="demo-msg demo-msg-miya">
+        <strong id="demo-name-miya">星弥</strong>
+        <p id="demo-line-1">星光落在窗沿上。今天也一起把思路写清楚吧。</p>
+      </div>
+      <div class="demo-msg" id="demo-user-msg">
+        <strong id="demo-name-you">你</strong>
+        <p id="demo-line-2">先看动态壁纸、磨砂界面，再摸摸桌宠。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="demo-composer" id="demo-composer">
+    <div class="demo-composer-row">
+      <button type="button" class="demo-model" id="demo-model" data-testid="model-selector-trigger">星海模型</button>
+      <div id="demo-effort-slot"></div>
+    </div>
+    <div class="demo-input-row">
+      <textarea id="demo-input" data-testid="agent-input-box" rows="2" placeholder="给星弥说点什么…"></textarea>
+      <button type="button" class="demo-send" id="demo-send" data-testid="send-button">发送</button>
+    </div>
+  </footer>
+
+  <script type="module" src="/miya-loop/demo-main.js"></script>
+</body>
+</html>

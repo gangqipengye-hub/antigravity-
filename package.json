@@ -1,0 +1,17 @@
+{
+  "name": "antigravity-miya-theme",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Antigravity Miya Theme Edition 2.0 — Windows loopback companion that themes the desktop app over CDP without modifying installation files.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node relaunch-antigravity-miya.mjs",
+    "demo": "node relaunch-antigravity-miya.mjs --demo-only --open",
+    "test": "node --test",
+    "uninstall": "node uninstall.mjs"
+  },
+  "license": "MIT"
+}

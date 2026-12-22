@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "defaultTheme": "starlight-miya",
+  "themes": [
+    {
+      "id": "starlight-miya",
+      "builtin": true,
+      "title": {
+        "zh-CN": "星海回眸 · 星弥",
+        "zh-TW": "星海回眸 · 星彌",
+        "en": "Starlit Glance · Miya",
+        "ja": "星海の振り返り · ミヤ",
+        "ko": "별바다의 뒤돌아봄 · 미야"
+      },
+      "preview": "themes/gallery/preview_starlight.jpg",
+      "static": "themes/starlight-miya/starlight_miya_16x9.jpg",
+      "dynamic": "themes/starlight-miya/starlight_miya_16x9.mp4"
+    }
+  ]
+}

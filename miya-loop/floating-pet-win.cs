@@ -1,0 +1,416 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace MiyaPet
+{
+    internal sealed class Options
+    {
+        public string Url = "http://127.0.0.1:19839/pet";
+        public string Token = "";
+        public string Locale = "zh-CN";
+        public string Sheet = "";
+
+        public static Options Parse(string[] args)
+        {
+            Options opt = new Options();
+            if (args == null) return opt;
+            for (int i = 0; i < args.Length; i++)
+            {
+                string arg = args[i] ?? "";
+                if (arg.StartsWith("--url=")) opt.Url = arg.Substring(6);
+                else if (arg.StartsWith("--token=")) opt.Token = arg.Substring(8);
+                else if (arg.StartsWith("--locale=")) opt.Locale = arg.Substring(9);
+                else if (arg.StartsWith("--sheet=")) opt.Sheet = arg.Substring(8);
+            }
+            if (opt.Url.IndexOf("locale=", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                opt.Url += (opt.Url.IndexOf('?') >= 0 ? "&" : "?") + "locale=" + Uri.EscapeDataString(opt.Locale);
+            }
+            return opt;
+        }
+    }
+
+    internal static class Native
+    {
+        public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_TRANSPARENT = 0x20;
+        public const int WS_EX_TOOLWINDOW = 0x80;
+        public const int WS_EX_LAYERED = 0x80000;
+        public const int WS_EX_NOACTIVATE = 0x08000000;
+
+        [DllImport("user32.dll")]
+        public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll")]
+        public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out POINT lpPoint);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+    }
+
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Options opt = Options.Parse(args);
+            if (WebViewReady())
+            {
+                Application.Run(new WebPetForm(opt));
+            }
+            else
+            {
+                Application.Run(new LayeredPetForm(opt));
+            }
+        }
+
+        private static bool WebViewReady()
+        {
+            try
+            {
+                string version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                return !string.IsNullOrEmpty(version);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    internal sealed class WebPetForm : Form
+    {
+        private readonly Options opt;
+        private readonly WebView2 webView;
+        private readonly Timer hitTimer;
+        private bool dragging;
+        private Point dragStart;
+        private Point formStart;
+        private bool interactive = true;
+
+        public WebPetForm(Options opt)
+        {
+            this.opt = opt;
+            Text = "Miya";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            Width = 280;
+            Height = 320;
+            BackColor = Color.Black;
+            TransparencyKey = Color.Black;
+            DoubleBuffered = true;
+
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            Left = area.Right - Width - 24;
+            Top = area.Bottom - Height - 24;
+
+            webView = new WebView2();
+            webView.Dock = DockStyle.Fill;
+            webView.DefaultBackgroundColor = Color.Transparent;
+            Controls.Add(webView);
+
+            hitTimer = new Timer();
+            hitTimer.Interval = 40;
+            hitTimer.Tick += OnHitTick;
+
+            Load += OnLoaded;
+            FormClosed += OnClosed;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= Native.WS_EX_TOOLWINDOW;
+                return cp;
+            }
+        }
+
+        private async void OnLoaded(object sender, EventArgs e)
+        {
+            try
+            {
+                string data = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AntigravityMiyaTheme",
+                    "webview2");
+                System.IO.Directory.CreateDirectory(data);
+                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, data);
+                await webView.EnsureCoreWebView2Async(env);
+                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                webView.CoreWebView2.WebMessageReceived += OnWebMessage;
+                webView.CoreWebView2.Navigate(opt.Url);
+                hitTimer.Start();
+            }
+            catch
+            {
+                Hide();
+                LayeredPetForm fallback = new LayeredPetForm(opt);
+                fallback.FormClosed += delegate { Close(); };
+                fallback.Show();
+            }
+        }
+
+        private void OnClosed(object sender, FormClosedEventArgs e)
+        {
+            hitTimer.Stop();
+        }
+
+        private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string json = e.WebMessageAsJson ?? "";
+            if (json.IndexOf("\"type\":\"hit\"", StringComparison.Ordinal) >= 0)
+            {
+                interactive = json.IndexOf("\"value\":true", StringComparison.Ordinal) >= 0;
+                SetClickThrough(!interactive && !dragging);
+            }
+            else if (json.IndexOf("\"type\":\"dragstart\"", StringComparison.Ordinal) >= 0)
+            {
+                dragging = true;
+                Native.POINT pt;
+                Native.GetCursorPos(out pt);
+                dragStart = new Point(pt.X, pt.Y);
+                formStart = Location;
+                SetClickThrough(false);
+            }
+            else if (json.IndexOf("\"type\":\"drag\"", StringComparison.Ordinal) >= 0)
+            {
+                Native.POINT pt;
+                Native.GetCursorPos(out pt);
+                Left = formStart.X + (pt.X - dragStart.X);
+                Top = formStart.Y + (pt.Y - dragStart.Y);
+            }
+            else if (json.IndexOf("\"type\":\"dragend\"", StringComparison.Ordinal) >= 0)
+            {
+                dragging = false;
+            }
+        }
+
+        private void OnHitTick(object sender, EventArgs e)
+        {
+            if (dragging) return;
+            Native.POINT pt;
+            Native.GetCursorPos(out pt);
+            bool inside = pt.X >= Left && pt.X <= Left + Width && pt.Y >= Top && pt.Y <= Top + Height;
+            if (!inside) SetClickThrough(true);
+        }
+
+        private void SetClickThrough(bool enabled)
+        {
+            int style = Native.GetWindowLong(Handle, Native.GWL_EXSTYLE);
+            if (enabled) style |= Native.WS_EX_TRANSPARENT;
+            else style &= ~Native.WS_EX_TRANSPARENT;
+            Native.SetWindowLong(Handle, Native.GWL_EXSTYLE, style);
+        }
+    }
+
+    internal sealed class LayeredPetForm : Form
+    {
+        private readonly Options opt;
+        private readonly Timer anim;
+        private readonly Bitmap sheet;
+        private readonly string[] poses = new string[] { "idle", "curious", "wave", "sleepy", "cheer", "star_hop", "coding" };
+        private int poseIndex;
+        private double phase;
+        private bool dragging;
+        private Point dragOffset;
+        private string bubble = "";
+        private DateTime bubbleUntil = DateTime.MinValue;
+        private readonly Random rng = new Random();
+
+        public LayeredPetForm(Options opt)
+        {
+            this.opt = opt;
+            Text = "Miya";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            Width = 240;
+            Height = 280;
+            BackColor = Color.Magenta;
+            TransparencyKey = Color.Magenta;
+            DoubleBuffered = true;
+
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            Left = area.Right - Width - 24;
+            Top = area.Bottom - Height - 24;
+
+            sheet = LoadSheet(opt.Sheet);
+            anim = new Timer();
+            anim.Interval = 16;
+            anim.Tick += OnTick;
+            anim.Start();
+
+            MouseDown += OnMouseDown;
+            MouseMove += OnMouseMove;
+            MouseUp += OnMouseUp;
+            Paint += OnPaint;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= Native.WS_EX_TOOLWINDOW;
+                return cp;
+            }
+        }
+
+        private static Bitmap LoadSheet(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+                {
+                    return new Bitmap(path);
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        private void OnTick(object sender, EventArgs e)
+        {
+            phase += 0.045;
+            if (((int)(phase * 10)) % 180 == 0)
+            {
+                poseIndex = (poseIndex + 1) % 4;
+            }
+            Invalidate();
+        }
+
+        private void OnMouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            dragging = true;
+            dragOffset = e.Location;
+        }
+
+        private void OnMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!dragging) return;
+            Left += e.X - dragOffset.X;
+            Top += e.Y - dragOffset.Y;
+        }
+
+        private void OnMouseUp(object sender, MouseEventArgs e)
+        {
+            if (!dragging) return;
+            dragging = false;
+            if (Math.Abs(e.X - dragOffset.X) < 4 && Math.Abs(e.Y - dragOffset.Y) < 4)
+            {
+                poseIndex = 4 + rng.Next(0, 3);
+                bubble = BubbleText();
+                bubbleUntil = DateTime.UtcNow.AddSeconds(2.6);
+            }
+        }
+
+        private string BubbleText()
+        {
+            string locale = opt.Locale ?? "zh-CN";
+            if (locale.StartsWith("ja", StringComparison.OrdinalIgnoreCase)) return "星の海で待ってたよ。";
+            if (locale.StartsWith("ko", StringComparison.OrdinalIgnoreCase)) return "별바다에서 기다리고 있었어.";
+            if (locale.StartsWith("en", StringComparison.OrdinalIgnoreCase)) return "The star sea is watching with you.";
+            if (locale.IndexOf("TW", StringComparison.OrdinalIgnoreCase) >= 0) return "星光也在看你寫程式。";
+            return "星光也在看你写代码哦。";
+        }
+
+        private Rectangle Cell(string name)
+        {
+            int col = 1;
+            int row = 0;
+            if (name == "wave") { col = 0; row = 0; }
+            else if (name == "idle") { col = 1; row = 0; }
+            else if (name == "perch") { col = 2; row = 0; }
+            else if (name == "coding") { col = 3; row = 0; }
+            else if (name == "star_hop") { col = 0; row = 1; }
+            else if (name == "sleepy") { col = 1; row = 1; }
+            else if (name == "curious") { col = 2; row = 1; }
+            else if (name == "cheer") { col = 3; row = 1; }
+            return new Rectangle(col * 480, row * 480, 480, 480);
+        }
+
+        private void OnPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Magenta);
+
+            float breath = 1f + (float)Math.Sin(phase) * 0.03f;
+            float bob = (float)Math.Sin(phase * 0.8) * 6f;
+            int size = 188;
+            int x = (Width - size) / 2;
+            int y = Height - size - 18 + (int)bob;
+
+            if (sheet != null)
+            {
+                string pose = poses[Math.Max(0, Math.Min(poses.Length - 1, poseIndex))];
+                Rectangle src = Cell(pose);
+                g.TranslateTransform(x + size / 2f, y + size / 2f);
+                g.ScaleTransform(breath, 2f - breath);
+                g.TranslateTransform(-(x + size / 2f), -(y + size / 2f));
+                g.DrawImage(sheet, new Rectangle(x, y, size, size), src, GraphicsUnit.Pixel);
+                g.ResetTransform();
+            }
+            else
+            {
+                using (Brush brush = new SolidBrush(Color.FromArgb(180, 167, 139, 250)))
+                {
+                    g.FillEllipse(brush, x + 30, y + 24, size - 60, size - 48);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(bubble) && DateTime.UtcNow < bubbleUntil)
+            {
+                Rectangle box = new Rectangle(18, 16, Width - 36, 52);
+                using (GraphicsPath path = RoundRect(box, 12))
+                using (Brush fill = new SolidBrush(Color.FromArgb(220, 16, 12, 36)))
+                using (Pen pen = new Pen(Color.FromArgb(180, 255, 255, 255)))
+                using (Brush text = new SolidBrush(Color.White))
+                using (Font font = new Font("Microsoft YaHei", 9f, FontStyle.Bold))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(pen, path);
+                    g.DrawString(bubble, font, text, new RectangleF(box.X + 8, box.Y + 8, box.Width - 16, box.Height - 12));
+                }
+            }
+        }
+
+        private static GraphicsPath RoundRect(Rectangle bounds, int radius)
+        {
+            int d = radius * 2;
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+}

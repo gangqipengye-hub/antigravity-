@@ -1,0 +1,417 @@
+:root {
+  --miya-blur: 18px;
+  --miya-brightness: 0.78;
+  --miya-glass-alpha: 0.46;
+  --miya-ink: #f6f3ff;
+  --miya-muted: rgba(232, 226, 255, 0.72);
+  --miya-line: rgba(255, 255, 255, 0.18);
+  --miya-violet: #a78bfa;
+  --miya-cyan: #7dd3fc;
+  --miya-gold: #f6d58a;
+  --miya-shadow: 0 18px 50px rgba(4, 3, 16, 0.38);
+  color-scheme: dark;
+}
+
+html.miya-on,
+html.miya-on body {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+html.miya-on.miya-glass-surfaces [class*="sidebar" i],
+html.miya-on.miya-glass-surfaces [class*="panel" i],
+html.miya-on.miya-glass-surfaces [class*="composer" i],
+html.miya-on.miya-glass-surfaces [data-testid*="composer" i],
+html.miya-on.miya-glass-surfaces [role="dialog"] {
+  background-color: rgba(10, 8, 28, var(--miya-glass-alpha)) !important;
+  backdrop-filter: blur(var(--miya-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--miya-blur)) saturate(1.35);
+}
+
+#miya-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #07061a;
+}
+
+.miya-wall-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 700ms ease;
+  filter: brightness(var(--miya-brightness)) saturate(1.06);
+}
+
+.miya-wall-layer.is-front { opacity: 1; }
+
+.miya-wall-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1200px 700px at 78% 18%, rgba(125, 211, 252, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(5, 4, 16, 0.18), rgba(5, 4, 16, 0.42));
+}
+
+.miya-stardust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+html[data-miya-material="crystal"] .miya-wall-veil {
+  background:
+    radial-gradient(900px 520px at 70% 20%, rgba(196, 181, 253, 0.2), transparent 60%),
+    linear-gradient(180deg, rgba(12, 8, 32, 0.12), rgba(8, 6, 24, 0.4));
+}
+
+html[data-miya-material="aurora"] .miya-wall-veil {
+  background:
+    radial-gradient(800px 480px at 20% 10%, rgba(45, 212, 191, 0.16), transparent 55%),
+    radial-gradient(900px 520px at 86% 30%, rgba(232, 121, 249, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(4, 10, 22, 0.16), rgba(6, 4, 18, 0.4));
+}
+
+.miya-glass,
+.miya-effort,
+.miya-ctx,
+.miya-settings,
+.miya-orb-pop,
+.miya-bubble,
+.demo-card,
+.demo-composer,
+.demo-top {
+  background: rgba(12, 10, 32, var(--miya-glass-alpha));
+  border: 1px solid var(--miya-line);
+  box-shadow: var(--miya-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(var(--miya-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--miya-blur)) saturate(1.4);
+  color: var(--miya-ink);
+}
+
+html[data-miya-material="crystal"] .miya-glass,
+html[data-miya-material="crystal"] .miya-ctx,
+html[data-miya-material="crystal"] .miya-settings,
+html[data-miya-material="crystal"] .demo-card,
+html[data-miya-material="crystal"] .demo-composer,
+html[data-miya-material="crystal"] .demo-top {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(167, 139, 250, 0.08) 42%, rgba(12, 10, 32, 0.5));
+}
+
+html[data-miya-material="aurora"] .miya-glass,
+html[data-miya-material="aurora"] .miya-ctx,
+html[data-miya-material="aurora"] .miya-settings,
+html[data-miya-material="aurora"] .demo-card,
+html[data-miya-material="aurora"] .demo-composer,
+html[data-miya-material="aurora"] .demo-top {
+  background:
+    linear-gradient(120deg, rgba(45, 212, 191, 0.16), rgba(167, 139, 250, 0.12), rgba(12, 10, 32, 0.52));
+}
+
+.miya-effort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  vertical-align: middle;
+  z-index: 2147483000;
+  position: relative;
+}
+
+.miya-effort-label {
+  font: 600 11px/1 "Segoe UI", "PingFang SC", sans-serif;
+  letter-spacing: 0.04em;
+  color: var(--miya-muted);
+}
+
+.miya-effort-track { display: flex; gap: 4px; }
+
+.miya-effort-btn,
+.miya-seg button,
+.miya-btn,
+.miya-ctx-compact,
+.miya-icon-btn,
+.demo-send {
+  appearance: none;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--miya-ink);
+  border-radius: 999px;
+  cursor: pointer;
+  font: 600 12px/1 "Segoe UI", "PingFang SC", sans-serif;
+}
+
+.miya-effort-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+}
+
+.miya-effort-btn.is-on,
+.miya-seg button.is-on,
+.miya-card.is-on {
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.95), rgba(99, 102, 241, 0.88));
+  box-shadow: 0 0 16px rgba(167, 139, 250, 0.45);
+  color: white;
+}
+
+.miya-ctx {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 2147483001;
+  width: 220px;
+  padding: 12px 12px 10px;
+  border-radius: 18px;
+  font: 500 12px/1.45 "Segoe UI", "PingFang SC", sans-serif;
+}
+
+.miya-ctx-title {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: var(--miya-gold);
+  margin-bottom: 6px;
+}
+
+.miya-ctx-metric { margin: 2px 0; }
+.miya-ctx-model { color: var(--miya-muted); margin: 4px 0 8px; word-break: break-all; }
+
+.miya-ctx-compact,
+.miya-btn,
+.demo-send {
+  padding: 8px 12px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.miya-ctx-compact { width: 100%; }
+
+#miya-composer-peek {
+  position: fixed;
+  z-index: 2147483002;
+  width: 128px;
+  height: 128px;
+  transition: left 280ms cubic-bezier(.2, .8, .2, 1), top 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.miya-peek-sprite {
+  width: 128px;
+  height: 128px;
+  background-image: url("/miya-loop/sheets/miya_chibi_sheet_rgba.webp");
+  background-size: 400% 200%;
+  background-position: 66.666% 0%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 10px 18px rgba(8, 6, 24, 0.45));
+  cursor: grab;
+  animation: miya-bob 3.4s ease-in-out infinite;
+}
+
+.miya-orbs {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.miya-orb {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.85), rgba(125, 211, 252, 0.35) 36%, rgba(76, 29, 149, 0.72));
+  color: white;
+  font: 700 10px/1.1 "Segoe UI", "PingFang SC", sans-serif;
+  box-shadow: 0 0 18px rgba(125, 211, 252, 0.45);
+  opacity: 0;
+  transform: translate(0, 18px) scale(0.6);
+  transition: transform 280ms ease, opacity 220ms ease;
+  cursor: pointer;
+  pointer-events: none;
+}
+
+#miya-composer-peek.is-hot .miya-orb,
+#miya-composer-peek:focus-within .miya-orb {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#miya-composer-peek.is-hot .miya-orb:nth-child(1),
+#miya-composer-peek:focus-within .miya-orb:nth-child(1) { transform: translate(-86px, -28px) scale(1); }
+#miya-composer-peek.is-hot .miya-orb:nth-child(2),
+#miya-composer-peek:focus-within .miya-orb:nth-child(2) { transform: translate(-52px, -78px) scale(1); }
+#miya-composer-peek.is-hot .miya-orb:nth-child(3),
+#miya-composer-peek:focus-within .miya-orb:nth-child(3) { transform: translate(0, -98px) scale(1); }
+#miya-composer-peek.is-hot .miya-orb:nth-child(4),
+#miya-composer-peek:focus-within .miya-orb:nth-child(4) { transform: translate(52px, -78px) scale(1); }
+#miya-composer-peek.is-hot .miya-orb:nth-child(5),
+#miya-composer-peek:focus-within .miya-orb:nth-child(5) { transform: translate(86px, -28px) scale(1); }
+
+.miya-orb-pop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 8px;
+  border-radius: 14px;
+}
+
+#miya-pet-stage {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483003;
+  width: 190px;
+  height: 210px;
+  pointer-events: none;
+}
+
+#miya-pet-stage canvas { pointer-events: auto; }
+
+.miya-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 86%;
+  transform: translateX(-50%);
+  max-width: 180px;
+  padding: 8px 10px;
+  border-radius: 14px 14px 14px 4px;
+  font: 600 12px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.miya-bubble.is-pop { animation: miya-pop 280ms ease; }
+
+.miya-settings {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 2147483004;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  border-radius: 22px;
+  padding: 14px;
+  font: 500 13px/1.4 "Segoe UI", "PingFang SC", sans-serif;
+}
+
+.miya-settings[hidden] { display: none; }
+
+.miya-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.miya-settings h2 { margin: 0; font-size: 16px; }
+
+.miya-icon-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+}
+
+.miya-field {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.miya-field span { color: var(--miya-muted); font-size: 12px; }
+
+.miya-field select,
+.miya-field input[type="range"] { width: 100%; }
+
+.miya-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.miya-seg button { padding: 7px 10px; }
+
+.miya-gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.miya-card {
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--miya-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.miya-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #120f28;
+}
+
+.miya-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.miya-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  background: #05040e;
+}
+
+.miya-splash canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+
+.miya-splash-skip {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2;
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(8, 6, 24, 0.45);
+  color: white;
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.miya-splash.is-leaving { opacity: 0; transition: opacity 400ms ease; }
+
+@keyframes miya-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes miya-pop {
+  from { transform: translateX(-50%) translateY(6px) scale(0.96); opacity: 0; }
+  to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .miya-peek-sprite, .miya-wall-layer, .miya-orb { animation: none; transition: none; }
+}

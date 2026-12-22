@@ -1,3 +1,120 @@
-# New repo
+# Antigravity Miya Theme 2.0 · 星弥主题 2.0
 
-This repo was created by a Cursor cloud agent.
+非官方 Windows 主题伴侣。它通过本机回环 Chrome DevTools Protocol（CDP）给 Google Antigravity 桌面端加上星弥壁纸、磨砂界面、桌宠和上下文监视，**不修改** Antigravity 的安装文件。
+
+Unofficial Windows companion. It themes the Google Antigravity desktop app over loopback CDP and never modifies Antigravity installation files.
+
+## 快速开始 · Quick start
+
+需要 Node.js 22+、Windows 10/11、已安装的 Antigravity，以及 WebView2 Runtime（Windows 11 通常已内置）。
+
+1. 安装 [Node.js 22+](https://nodejs.org/)。
+2. 双击 `start-windows.bat`，或在 PowerShell 中运行：
+
+```powershell
+.\start-windows.ps1
+```
+
+3. 启动器会：
+   - 在 `127.0.0.1:19839` 打开伴侣服务（可用环境变量 `MIYA_PORT` 修改）
+   - 以 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1` 重新启动 Antigravity
+   - 读取 `%APPDATA%\Antigravity\DevToolsActivePort`
+   - 只通过 `127.0.0.1` 连接 CDP，并用 `Runtime.evaluate` 注入主题
+   - 首次运行时用系统自带的 `csc.exe` 编译桌宠宿主
+
+没有 Antigravity 时，也可以先看浏览器预览：
+
+```powershell
+node .\relaunch-antigravity-miya.mjs --demo-only --open
+```
+
+预览地址：`http://127.0.0.1:19839/demo`
+
+开机自启：
+
+```powershell
+.\install-windows-autostart.ps1
+```
+
+卸载并恢复原版界面：
+
+```powershell
+node .\uninstall.mjs
+```
+
+然后正常启动 Antigravity（不要带调试参数）。导入的壁纸默认保留；加上 `--purge-wallpapers` 会一并删除。
+
+## 功能 · Features
+
+- **双层壁纸库**：`themes/gallery/catalog.json` 支持动态 MP4 / 静态 JPG 切换、本地导入 MP4/WebM/JPG/PNG/WebP、自动轮换，以及 `/api/wallpaper/download`。
+- **动态画面**：`<video autoplay muted loop playsinline>` 与静态图层交叉淡入，星尘粒子叠加，可调磨砂材质、模糊和背景亮度。
+- **浏览器预览**：`/demo` 在未启动 Antigravity 时也能预览壁纸、磨砂界面、晶簇开场和桌宠。
+- **星弥桌宠**：Win32 + WebView2 透明悬浮窗；WebView2 不可用时回退到分层精灵窗。画布用 Worker + `createImageBitmap` 解码 `miya_chibi_sheet_rgba.webp`，带呼吸、漂浮、点击星屑、弹簧拖拽和中/英/日/韩气泡。
+- **输入框栖息**：`#miya-composer-peek` 使用 `perch` 精灵，可磁吸停靠；悬停出现 5 个快捷光球（材质 / 模糊 / 亮度 / 重播开场 / 设置）。
+- **思考强度**：插在 `[data-testid="model-selector-trigger"]` 旁，四档 `低 / 中 / 高 / 超` 对应 `low / medium / high / xhigh`，读取 React fiber 的 `setSelectedModel` / `effortIndex`，界面变化时回退到菜单点击。
+- **上下文监视**：读取 `~/.gemini/antigravity/brain/<cid>/.system_generated/logs/transcript.jsonl` 中 `PLANNER_RESPONSE` / `CHECKPOINT` 的 token 与缓存命中，显示 `#miya-ctx-dock`，并可一键发送 `/compact`。
+- **晶簇开场**：`miya-loop/splash-choreography.js`，模式 `full` 4.5s、`fast` 2.4s、`off`，含 WebAudio 晶鸣。
+- **五语界面**：`zh-CN`、`zh-TW`、`en`、`ja`、`ko`。
+
+## 架构 · Architecture
+
+```mermaid
+flowchart LR
+  bat["start-windows.bat"] --> launch["relaunch-antigravity-miya.mjs"]
+  launch --> companion["Companion 127.0.0.1:19839"]
+  launch --> app["Antigravity + loopback CDP"]
+  app --> portFile["DevToolsActivePort"]
+  portFile --> cdp["CDP Runtime.evaluate"]
+  cdp --> host["miya-loop/host.js"]
+  companion --> host
+  launch --> pet["MiyaPetHost.exe WebView2"]
+  pet --> companion
+  companion --> brain["transcript.jsonl"]
+  companion --> demo["/demo preview"]
+```
+
+伴侣服务只绑定 `127.0.0.1`。请求必须来自回环地址，`Host` 必须是本机端口，并拒绝转发头。来自网页的跨站 `Origin` 会被拒绝。Antigravity 页面源不是回环 HTTP 时，写操作需要本次运行生成的会话令牌。
+
+The companion binds only to `127.0.0.1`. Remote hosts, forwarded headers, and non-loopback web origins are rejected. Mutating calls from the Antigravity page use a per-run session token.
+
+## 目录 · Layout
+
+```text
+relaunch-antigravity-miya.mjs   launcher
+start-windows.bat / .ps1        Windows entry points
+install-windows-autostart.ps1   Startup shortcut
+uninstall.mjs                   stop companion and restore stock launch
+lib/                            companion, CDP, catalog, transcript, security
+miya-loop/                      pet, splash, i18n, host injection, WebView2 host
+themes/                         built-in starlight wallpaper library
+demo/preview.html               standalone browser preview
+tests/companion.test.mjs        node --test suite
+```
+
+素材：
+
+- `themes/starlight-miya/starlight_miya_16x9.jpg`
+- `themes/starlight-miya/starlight_miya_16x9.mp4`
+- `themes/gallery/preview_starlight.jpg`
+- `miya-loop/sheets/miya_chibi_sheet_rgba.webp` 与 `manifest.json`
+
+## 测试 · Tests
+
+```powershell
+node --test
+```
+
+覆盖回环安全、图库与 API、transcript token/缓存解析、i18n，以及精灵 manifest。
+
+## 安全边界 · Security
+
+- 不改 `app.asar`，不写 Antigravity 安装目录。
+- CDP 与伴侣服务都只走 `127.0.0.1`。
+- 调试端口由 Chromium 选择，并从 `DevToolsActivePort` 读取。
+- 本项目与 Google 无隶属关系。Antigravity 是其权利人的产品名称。
+
+## License
+
+MIT. See `LICENSE`.
+
+`miya-loop/webview2/` redistributes Microsoft Edge WebView2 binaries under the license in `miya-loop/webview2/LICENSE.txt` and the notices in `miya-loop/webview2/NOTICE.txt`.

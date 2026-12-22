@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Miya Pet</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23120f28'/%3E%3Cpath d='M16 4l2.2 7.2L26 12l-6 4.2L22 24l-6-4.2L10 24l2-7.8L6 12l7.8-.8z' fill='%23f6d58a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/miya-loop/theme.css">
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+    }
+    #pet-stage {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: end center;
+    }
+    #pet-canvas { touch-action: none; cursor: grab; }
+    #pet-bubble { bottom: 78%; }
+  </style>
+</head>
+<body class="miya-pet-window">
+  <div id="pet-stage">
+    <div id="pet-bubble" class="miya-bubble" hidden></div>
+    <canvas id="pet-canvas"></canvas>
+  </div>
+  <script type="module" src="/miya-loop/pet-main.js"></script>
+</body>
+</html>

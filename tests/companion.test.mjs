@@ -1,0 +1,370 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { ROOT } from '../lib/paths.mjs';
+import { createCompanion } from '../lib/server.mjs';
+import {
+  authorize,
+  classifyOrigin,
+  createSessionToken,
+  hostAllowed,
+  isLoopbackDebuggerUrl,
+  parseHostHeader,
+} from '../lib/security.mjs';
+import { parseTranscriptText, readContextUsage } from '../lib/transcript.mjs';
+import { KEYS, LOCALES, missingKeys, normalizeLocale, t } from '../lib/i18n.mjs';
+import { readWebpSize, sniffMedia } from '../lib/media.mjs';
+import { applyEffort, effortFromIndex, scanFiber } from '../miya-loop/fiber.js';
+import { SPLASH_DURATION } from '../miya-loop/splash-choreography.js';
+import { buildLaunchArgs, parseDevToolsActivePort } from '../lib/cdp.mjs';
+import { cscArguments } from '../lib/pet-host.mjs';
+import { candidateExecutables } from '../lib/paths.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+function fakeReq({ method = 'GET', host, origin, remote = '127.0.0.1', headers = {} } = {}) {
+  return {
+    method,
+    headers: { host, origin, ...headers },
+    socket: { remoteAddress: remote },
+  };
+}
+
+function requestWithHost(port, pathname, host) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      path: pathname,
+      method: 'GET',
+      headers: { Host: host },
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function withCompanion(fn) {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'miya-data-'));
+  const brain = await fs.mkdtemp(path.join(os.tmpdir(), 'miya-brain-'));
+  const logDir = path.join(brain, 'cid-demo', '.system_generated', 'logs');
+  await fs.mkdir(logDir, { recursive: true });
+  await fs.copyFile(path.join(here, 'fixtures', 'transcript.jsonl'), path.join(logDir, 'transcript.jsonl'));
+  const companion = await createCompanion({
+    root: ROOT,
+    dataDir,
+    brainDirs: [brain],
+    port: 0,
+    token: 'test-token-value',
+  });
+  const base = `http://127.0.0.1:${companion.port}`;
+  try {
+    await fn({ companion, base, dataDir, brain });
+  } finally {
+    await companion.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+    await fs.rm(brain, { recursive: true, force: true });
+  }
+}
+
+test('loopback host and origin checks reject remote callers', () => {
+  assert.equal(hostAllowed('127.0.0.1:19839', 19839), true);
+  assert.equal(hostAllowed('localhost:19839', 19839), true);
+  assert.equal(hostAllowed('[::1]:19839', 19839), true);
+  assert.equal(hostAllowed('evil.example:19839', 19839), false);
+  assert.equal(hostAllowed('127.0.0.1:19839.evil:19839', 19839), false);
+  assert.equal(hostAllowed('127.0.0.1:9', 19839), false);
+  assert.deepEqual(parseHostHeader('127.0.0.1:19839'), { hostname: '127.0.0.1', port: 19839 });
+
+  assert.equal(classifyOrigin(undefined), 'absent');
+  assert.equal(classifyOrigin('null'), 'opaque');
+  assert.equal(classifyOrigin('http://127.0.0.1:19839'), 'loopback');
+  assert.equal(classifyOrigin('https://evil.example'), 'remote');
+  assert.equal(classifyOrigin('vscode-file://vscode-app'), 'app');
+
+  const token = 'abc';
+  assert.equal(authorize(fakeReq({ host: '127.0.0.1:19839' }), { port: 19839, token }).ok, true);
+  assert.equal(authorize(fakeReq({ host: 'evil.example:19839' }), { port: 19839, token }).code, 'host');
+  assert.equal(authorize(fakeReq({ host: '127.0.0.1:19839', origin: 'https://evil.example' }), { port: 19839, token }).code, 'origin');
+  assert.equal(authorize(fakeReq({ host: '127.0.0.1:19839', remote: '8.8.8.8' }), { port: 19839, token }).code, 'remote_address');
+  assert.equal(authorize(fakeReq({
+    host: '127.0.0.1:19839',
+    headers: { 'x-forwarded-for': '1.1.1.1' },
+  }), { port: 19839, token }).code, 'forwarded');
+
+  const opaquePost = authorize(fakeReq({
+    method: 'POST',
+    host: '127.0.0.1:19839',
+    origin: 'null',
+  }), { port: 19839, token });
+  assert.equal(opaquePost.ok, false);
+  assert.equal(opaquePost.status, 401);
+
+  const opaquePostToken = authorize(fakeReq({
+    method: 'POST',
+    host: '127.0.0.1:19839',
+    origin: 'null',
+    headers: { 'x-miya-token': token },
+  }), { port: 19839, token });
+  assert.equal(opaquePostToken.ok, true);
+
+  const loopbackPost = authorize(fakeReq({
+    method: 'POST',
+    host: '127.0.0.1:19839',
+    origin: 'http://127.0.0.1:19839',
+  }), { port: 19839, token });
+  assert.equal(loopbackPost.ok, true);
+
+  assert.equal(isLoopbackDebuggerUrl('ws://127.0.0.1:9222/devtools/browser/abc'), true);
+  assert.equal(isLoopbackDebuggerUrl('ws://example.com:9222/devtools/browser/abc'), false);
+  assert.equal(createSessionToken().length > 20, true);
+});
+
+test('companion HTTP surface enforces loopback policy and serves catalog APIs', async () => {
+  await withCompanion(async ({ companion, base }) => {
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    const healthBody = await health.json();
+    assert.equal(healthBody.ok, true);
+    assert.equal(healthBody.loopback, true);
+    assert.equal(healthBody.version, '2.0.0');
+
+    const badHost = await requestWithHost(companion.port, '/api/catalog', 'evil.example');
+    assert.equal(badHost.status, 403);
+
+    const badOrigin = await fetch(`${base}/api/catalog`, { headers: { Origin: 'https://evil.example' } });
+    assert.equal(badOrigin.status, 403);
+
+    const catalog = await fetch(`${base}/api/catalog`).then((res) => res.json());
+    assert.equal(catalog.themes[0].id, 'starlight-miya');
+    assert.equal(catalog.themes[0].dynamicUrl, '/media/builtin/starlight-miya/dynamic');
+    assert.equal(catalog.active.mode, 'dynamic');
+
+    const settings = await fetch(`${base}/api/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ blur: 22, material: 'crystal', locale: 'en' }),
+    }).then((res) => res.json());
+    assert.equal(settings.blur, 22);
+    assert.equal(settings.material, 'crystal');
+    assert.equal(settings.locale, 'en');
+
+    const selected = await fetch(`${base}/api/wallpaper/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ id: 'starlight-miya', mode: 'static' }),
+    }).then((res) => res.json());
+    assert.equal(selected.settings.mode, 'static');
+
+    const usage = await fetch(`${base}/api/context-usage`).then((res) => res.json());
+    assert.equal(usage.available, true);
+    assert.equal(usage.conversationId, 'cid-demo');
+    assert.equal(usage.inputTokens, 20444);
+    assert.equal(usage.cacheReadTokens, 0);
+    assert.equal(usage.totalInputTokens, 20444);
+    assert.equal(usage.compacted, true);
+    assert.equal(usage.turns, 2);
+
+    const denied = await fetch(`${base}/api/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'null' },
+      body: JSON.stringify({ blur: 10 }),
+    });
+    assert.equal(denied.status, 401);
+
+    const allowed = await fetch(`${base}/api/settings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'null',
+        'X-Miya-Token': companion.token,
+      },
+      body: JSON.stringify({ blur: 12 }),
+    });
+    assert.equal(allowed.status, 200);
+
+    const imported = await fetch(`${base}/api/wallpaper/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ filename: 'tiny.png', dataBase64: PNG_1X1.toString('base64') }),
+    });
+    assert.equal(imported.status, 201);
+    const importedBody = await imported.json();
+    assert.equal(importedBody.theme.hasStatic, true);
+    assert.equal(importedBody.settings.themeId, importedBody.theme.id);
+
+    const download = await fetch(`${base}/api/wallpaper/download?id=starlight-miya&variant=static`);
+    assert.equal(download.status, 200);
+    assert.match(download.headers.get('content-disposition') || '', /attachment/);
+    const bytes = Buffer.from(await download.arrayBuffer());
+    assert.equal(bytes[0], 0xff);
+    assert.equal(bytes[1], 0xd8);
+
+    const range = await fetch(`${base}/media/builtin/starlight-miya/dynamic`, {
+      headers: { Range: 'bytes=0-15' },
+    });
+    assert.equal(range.status, 206);
+    assert.equal((await range.arrayBuffer()).byteLength, 16);
+
+    const demo = await fetch(`${base}/demo`);
+    assert.equal(demo.status, 200);
+    assert.match(await demo.text(), /星弥主题/);
+
+    const pet = await fetch(`${base}/pet`);
+    assert.equal(pet.status, 200);
+
+    const traversal = await fetch(`${base}/themes/../package.json`);
+    assert.equal(traversal.status, 404);
+
+    const manifest = await fetch(`${base}/miya-loop/sheets/manifest.json`).then((res) => res.json());
+    assert.equal(manifest.sprites.length, 8);
+  });
+});
+
+test('transcript parser reads planner and checkpoint token counters', async () => {
+  const text = await fs.readFile(path.join(here, 'fixtures', 'transcript.jsonl'), 'utf8');
+  const summary = parseTranscriptText(text, { conversationId: 'cid-demo' });
+  assert.equal(summary.available, true);
+  assert.equal(summary.inputTokens, 20444);
+  assert.equal(summary.cacheReadTokens, 0);
+  assert.equal(summary.outputTokens, 300);
+  assert.equal(summary.cacheHitRate, 0);
+  assert.equal(summary.compacted, true);
+  assert.equal(summary.model, 'gemini-4-neon-high');
+  assert.equal(summary.session.inputTokens, 8241 + 1200 + 20444);
+  assert.equal(summary.session.cacheReadTokens, 49558);
+
+  const warm = parseTranscriptText([
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      model: 'gemini-4-neon-high',
+      input_tokens: 8241,
+      cache_read_tokens: 49558,
+      output_tokens: 10,
+    }),
+  ].join('\n'));
+  assert.equal(warm.totalInputTokens, 57799);
+  assert.equal(Number(warm.cacheHitRate.toFixed(4)), Number((49558 / 57799).toFixed(4)));
+  assert.equal(warm.compacted, false);
+
+  const empty = parseTranscriptText('{"type":"USER_INPUT"}\nnope\n');
+  assert.equal(empty.available, false);
+  assert.equal(empty.totalInputTokens, 0);
+
+  const brain = await fs.mkdtemp(path.join(os.tmpdir(), 'miya-brain-'));
+  const logDir = path.join(brain, 'live', '.system_generated', 'logs');
+  await fs.mkdir(logDir, { recursive: true });
+  await fs.writeFile(path.join(logDir, 'transcript.jsonl'), text);
+  const live = await readContextUsage([brain]);
+  assert.equal(live.conversationId, 'live');
+  assert.equal(live.inputTokens, 20444);
+  await fs.rm(brain, { recursive: true, force: true });
+});
+
+test('i18n covers five locales and stable fallbacks', () => {
+  assert.deepEqual(LOCALES, ['zh-CN', 'zh-TW', 'en', 'ja', 'ko']);
+  for (const locale of LOCALES) {
+    assert.deepEqual(missingKeys(locale), []);
+    for (const key of KEYS) {
+      assert.equal(typeof t(locale, key), 'string');
+      assert.notEqual(t(locale, key), '');
+    }
+  }
+  assert.equal(normalizeLocale('zh-TW'), 'zh-TW');
+  assert.equal(normalizeLocale('en-US'), 'en');
+  assert.equal(normalizeLocale('ja-JP'), 'ja');
+  assert.equal(t('zh-CN', 'effort.xhigh'), '超');
+  assert.equal(t('en', 'effort.low'), 'Low');
+  assert.equal(t('zh-CN', 'missing.key'), 'missing.key');
+});
+
+test('sprite manifest and sheet dimensions stay intact', async () => {
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.width, 1920);
+  assert.equal(manifest.height, 960);
+  assert.equal(manifest.cellWidth, 480);
+  assert.equal(manifest.cellHeight, 480);
+  assert.equal(manifest.columns, 4);
+  assert.equal(manifest.rows, 2);
+  const names = manifest.sprites.map((sprite) => sprite.name);
+  assert.deepEqual(names, ['wave', 'idle', 'perch', 'coding', 'star_hop', 'sleepy', 'curious', 'cheer']);
+  const cells = new Set(manifest.sprites.map((sprite) => `${sprite.column},${sprite.row}`));
+  assert.equal(cells.size, 8);
+  for (const sprite of manifest.sprites) {
+    assert.equal(sprite.column >= 0 && sprite.column < 4, true);
+    assert.equal(sprite.row >= 0 && sprite.row < 2, true);
+  }
+
+  const webp = await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', manifest.image));
+  const size = readWebpSize(webp);
+  assert.deepEqual(size, { width: 1920, height: 960, alpha: true });
+  await fs.access(path.join(ROOT, 'miya-loop', 'sheets', manifest.fallbackPng));
+  await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.mp4'));
+  await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.jpg'));
+  await fs.access(path.join(ROOT, 'themes', 'gallery', 'preview_starlight.jpg'));
+
+  assert.equal(sniffMedia(PNG_1X1).ext, '.png');
+  assert.equal(sniffMedia(Buffer.from('not-a-file!!!!')), null);
+  assert.equal(sniffMedia(Buffer.alloc(4)), null);
+});
+
+test('fiber effort bridge, launch flags, and pet compile command', () => {
+  const setterCalls = [];
+  const fiber = {
+    memoizedProps: {
+      effortIndex: 2,
+      selectedModel: { label: 'Star Sea' },
+      setSelectedModel(model, effort) {
+        setterCalls.push([model, effort]);
+      },
+    },
+    return: null,
+  };
+  const scan = scanFiber(fiber);
+  assert.equal(scan.effortIndex, 2);
+  assert.equal(effortFromIndex(scan.effortIndex), 'high');
+  const applied = applyEffort(scan, 'xhigh');
+  assert.equal(applied.ok, true);
+  assert.equal(applied.via, 'setSelectedModel');
+  assert.equal(setterCalls.length, 1);
+
+  assert.deepEqual(buildLaunchArgs(), [
+    '--remote-debugging-port=0',
+    '--remote-debugging-address=127.0.0.1',
+  ]);
+  assert.deepEqual(parseDevToolsActivePort('53122\n/devtools/browser/abc\n'), {
+    port: 53122,
+    browserPath: '/devtools/browser/abc',
+  });
+  assert.equal(parseDevToolsActivePort('nope'), null);
+
+  const args = cscArguments({
+    source: 'C:\\theme\\miya-loop\\floating-pet-win.cs',
+    output: 'C:\\theme\\MiyaPetHost.exe',
+    webviewDir: 'C:\\theme\\miya-loop\\webview2',
+    platform: 'x64',
+  });
+  assert.equal(args.includes('/target:winexe'), true);
+  assert.equal(args.includes('/platform:x64'), true);
+  assert.equal(args.some((arg) => arg.endsWith('floating-pet-win.cs')), true);
+  assert.equal(args.some((arg) => arg.includes('Microsoft.Web.WebView2.WinForms.dll')), true);
+
+  const windows = candidateExecutables({ LOCALAPPDATA: 'C:\\Users\\Miya\\AppData\\Local' }, 'win32');
+  assert.equal(windows.some((item) => item.toLowerCase().includes('antigravity.exe')), true);
+
+  assert.equal(SPLASH_DURATION.full, 4500);
+  assert.equal(SPLASH_DURATION.fast, 2400);
+  assert.equal(SPLASH_DURATION.off, 0);
+});

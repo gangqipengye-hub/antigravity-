@@ -1,0 +1,7 @@
+.miya-runtime/
+*.log
+MiyaPetHost.exe
+MiyaPetHost.pdb
+node_modules/
+.DS_Store
+Thumbs.db
