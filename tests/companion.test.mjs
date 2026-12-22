@@ -158,6 +158,14 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
     assert.equal(catalog.themes[0].staticUrl, '/media/builtin/starlight-gaze/static');
     assert.equal(catalog.themes[0].previewUrl, '/media/builtin/starlight-gaze/preview');
     assert.equal(catalog.themes.some((theme) => theme.id === 'starlight-miya'), true);
+    assert.deepEqual(
+      catalog.themes.map((theme) => theme.id),
+      ['starlight-gaze', 'starlight-miya', 'moonlit-lake', 'meteor-hill', 'crystal-observatory', 'snow-aurora'],
+    );
+    assert.equal(catalog.themes.find((theme) => theme.id === 'moonlit-lake').title['zh-CN'], '月湖倒影 · 星弥');
+    assert.equal(catalog.themes.find((theme) => theme.id === 'meteor-hill').title.en, 'Meteor Hill · Miya');
+    assert.equal(catalog.themes.find((theme) => theme.id === 'crystal-observatory').hasDynamic, true);
+    assert.equal(catalog.themes.find((theme) => theme.id === 'snow-aurora').staticUrl, '/media/builtin/snow-aurora/static');
     assert.equal(catalog.active.mode, 'dynamic');
 
     const settings = await fetch(`${base}/api/settings`, {
@@ -228,6 +236,21 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
 
     const previous = await fetch(`${base}/media/builtin/starlight-miya/static`);
     assert.equal(previous.status, 200);
+
+    const gown = await fetch(`${base}/api/wallpaper/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ id: 'moonlit-lake', mode: 'dynamic' }),
+    }).then((res) => res.json());
+    assert.equal(gown.settings.themeId, 'moonlit-lake');
+    const gownVideo = await fetch(`${base}/media/builtin/moonlit-lake/dynamic`, {
+      headers: { Range: 'bytes=0-15' },
+    });
+    assert.equal(gownVideo.status, 206);
+    const gownStill = await fetch(`${base}/media/builtin/snow-aurora/static`);
+    assert.equal(gownStill.status, 200);
+    const gownPreview = await fetch(`${base}/media/builtin/crystal-observatory/preview`);
+    assert.equal(gownPreview.status, 200);
 
     const demo = await fetch(`${base}/demo`);
     assert.equal(demo.status, 200);
@@ -328,10 +351,33 @@ test('sprite manifest and sheet dimensions stay intact', async () => {
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.mp4'));
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.jpg'));
   await fs.access(path.join(ROOT, 'themes', 'gallery', 'preview_starlight.jpg'));
+  for (const file of [
+    ['themes', 'moonlit-lake', 'moonlit_lake_16x9.mp4'],
+    ['themes', 'moonlit-lake', 'moonlit_lake_16x9.jpg'],
+    ['themes', 'gallery', 'preview_moonlit_lake.jpg'],
+    ['themes', 'meteor-hill', 'meteor_hill_16x9.mp4'],
+    ['themes', 'meteor-hill', 'meteor_hill_16x9.jpg'],
+    ['themes', 'gallery', 'preview_meteor_hill.jpg'],
+    ['themes', 'crystal-observatory', 'crystal_observatory_16x9.mp4'],
+    ['themes', 'crystal-observatory', 'crystal_observatory_16x9.jpg'],
+    ['themes', 'gallery', 'preview_crystal_observatory.jpg'],
+    ['themes', 'snow-aurora', 'snow_aurora_16x9.mp4'],
+    ['themes', 'snow-aurora', 'snow_aurora_16x9.jpg'],
+    ['themes', 'gallery', 'preview_snow_aurora.jpg'],
+  ]) {
+    await fs.access(path.join(ROOT, ...file));
+  }
 
   const catalogFile = JSON.parse(await fs.readFile(path.join(ROOT, 'themes', 'gallery', 'catalog.json'), 'utf8'));
   assert.equal(catalogFile.defaultTheme, 'starlight-gaze');
-  assert.deepEqual(catalogFile.themes.map((theme) => theme.id), ['starlight-gaze', 'starlight-miya']);
+  assert.deepEqual(catalogFile.themes.map((theme) => theme.id), [
+    'starlight-gaze',
+    'starlight-miya',
+    'moonlit-lake',
+    'meteor-hill',
+    'crystal-observatory',
+    'snow-aurora',
+  ]);
 
   assert.equal(sniffMedia(PNG_1X1).ext, '.png');
   assert.equal(sniffMedia(Buffer.from('not-a-file!!!!')), null);

@@ -104,6 +104,13 @@ tests/companion.test.mjs        node --test suite
 - `themes/starlight-miya/starlight_miya_16x9.jpg`
 - `themes/starlight-miya/starlight_miya_16x9.mp4`
 - `themes/gallery/preview_starlight.jpg`
+
+可选星裙场景 · Selectable gown scenes, each with a still, a 10-second loop, and a thumbnail:
+
+- `moonlit-lake` 月湖倒影 · 星弥: `themes/moonlit-lake/moonlit_lake_16x9.jpg`, `themes/moonlit-lake/moonlit_lake_16x9.mp4`, `themes/gallery/preview_moonlit_lake.jpg`
+- `meteor-hill` 流星雨山丘 · 星弥: `themes/meteor-hill/meteor_hill_16x9.jpg`, `themes/meteor-hill/meteor_hill_16x9.mp4`, `themes/gallery/preview_meteor_hill.jpg`
+- `crystal-observatory` 水晶天文台 · 星弥: `themes/crystal-observatory/crystal_observatory_16x9.jpg`, `themes/crystal-observatory/crystal_observatory_16x9.mp4`, `themes/gallery/preview_crystal_observatory.jpg`
+- `snow-aurora` 雪夜极光 · 星弥: `themes/snow-aurora/snow_aurora_16x9.jpg`, `themes/snow-aurora/snow_aurora_16x9.mp4`, `themes/gallery/preview_snow_aurora.jpg`
 - `miya-loop/sheets/miya_chibi_sheet_rgba.webp` 与 `manifest.json`
 
 ## 测试 · Tests

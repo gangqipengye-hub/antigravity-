@@ -29,6 +29,62 @@
       "preview": "themes/gallery/preview_starlight.jpg",
       "static": "themes/starlight-miya/starlight_miya_16x9.jpg",
       "dynamic": "themes/starlight-miya/starlight_miya_16x9.mp4"
+    },
+    {
+      "id": "moonlit-lake",
+      "builtin": true,
+      "title": {
+        "zh-CN": "月湖倒影 · 星弥",
+        "zh-TW": "月湖倒影 · 星彌",
+        "en": "Moonlit Lake · Miya",
+        "ja": "月湖の映り · ミヤ",
+        "ko": "달빛 호수 · 미야"
+      },
+      "preview": "themes/gallery/preview_moonlit_lake.jpg",
+      "static": "themes/moonlit-lake/moonlit_lake_16x9.jpg",
+      "dynamic": "themes/moonlit-lake/moonlit_lake_16x9.mp4"
+    },
+    {
+      "id": "meteor-hill",
+      "builtin": true,
+      "title": {
+        "zh-CN": "流星雨山丘 · 星弥",
+        "zh-TW": "流星雨山丘 · 星彌",
+        "en": "Meteor Hill · Miya",
+        "ja": "流星雨の丘 · ミヤ",
+        "ko": "유성우 언덕 · 미야"
+      },
+      "preview": "themes/gallery/preview_meteor_hill.jpg",
+      "static": "themes/meteor-hill/meteor_hill_16x9.jpg",
+      "dynamic": "themes/meteor-hill/meteor_hill_16x9.mp4"
+    },
+    {
+      "id": "crystal-observatory",
+      "builtin": true,
+      "title": {
+        "zh-CN": "水晶天文台 · 星弥",
+        "zh-TW": "水晶天文台 · 星彌",
+        "en": "Crystal Observatory · Miya",
+        "ja": "水晶の天文台 · ミヤ",
+        "ko": "수정 천문대 · 미야"
+      },
+      "preview": "themes/gallery/preview_crystal_observatory.jpg",
+      "static": "themes/crystal-observatory/crystal_observatory_16x9.jpg",
+      "dynamic": "themes/crystal-observatory/crystal_observatory_16x9.mp4"
+    },
+    {
+      "id": "snow-aurora",
+      "builtin": true,
+      "title": {
+        "zh-CN": "雪夜极光 · 星弥",
+        "zh-TW": "雪夜極光 · 星彌",
+        "en": "Snow Aurora · Miya",
+        "ja": "雪夜のオーロラ · ミヤ",
+        "ko": "눈밤의 오로라 · 미야"
+      },
+      "preview": "themes/gallery/preview_snow_aurora.jpg",
+      "static": "themes/snow-aurora/snow_aurora_16x9.jpg",
+      "dynamic": "themes/snow-aurora/snow_aurora_16x9.mp4"
     }
   ]
 }
