@@ -128,8 +128,11 @@ export async function mount(config) {
         workerUrl: `${base}/miya-loop/pet-worker.js`,
       });
       const saved = readPetPosition();
-      const home = homePetPosition(168);
-      const spot = clampPetPosition(saved?.x ?? home.x, saved?.y ?? home.y, 168);
+      const petSize = (globalThis.innerWidth || 1280) < 720 ? 148 : 220;
+      petStage.style.width = `${petSize}px`;
+      petStage.style.height = `${petSize + 24}px`;
+      const home = homePetPosition(petSize);
+      const spot = clampPetPosition(saved?.x ?? home.x, saved?.y ?? home.y, petSize);
       pet = createPet({
         canvas,
         bubble,
@@ -138,7 +141,7 @@ export async function mount(config) {
         stage: petStage,
         x: spot.x,
         y: spot.y,
-        size: 168,
+        size: petSize,
         getUsage: () => lastUsage,
         getComposerRect: () => composerRect(),
       });
@@ -276,7 +279,8 @@ export async function mount(config) {
       return;
     }
     const pos = pet.position();
-    const next = clampPetPosition(pos.x, pos.y, 168);
+    const petSize = (globalThis.innerWidth || 1280) < 720 ? 148 : 220;
+    const next = clampPetPosition(pos.x, pos.y, petSize);
     pet.moveTo(next.x, next.y);
   }
 

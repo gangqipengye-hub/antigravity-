@@ -171,14 +171,16 @@ function composerRect() {
 
 function defaultPetSpot() {
   const mobile = window.innerWidth < 720;
-  petView.size = mobile ? 112 : 168;
+  petView.size = mobile ? 148 : 220;
   return homePetPosition(petView.size);
 }
 
 function placePet(reset = false) {
   if (!petStage) return;
   const mobile = window.innerWidth < 720;
-  petView.size = mobile ? 112 : 168;
+  petView.size = mobile ? 148 : 220;
+  petStage.style.width = `${petView.size}px`;
+  petStage.style.height = `${petView.size + 24}px`;
   pet?.resize();
   if (reset) {
     pet?.resetHome?.();

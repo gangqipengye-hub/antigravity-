@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Net.Http;
 using System.Text;
@@ -430,8 +431,8 @@ namespace MiyaPet
     {
         private readonly Options opt;
         private readonly Timer anim;
-        private readonly Bitmap sheet;
-        private readonly string[] poses = new string[] { "idle", "curious", "wave", "sleepy", "cheer", "star_hop", "coding" };
+        private readonly Dictionary<string, Bitmap> frames;
+        private readonly string[] poses = new string[] { "idle", "curious", "wave", "sleepy", "cheer", "star_hop", "coding", "blink", "done", "error" };
         private int poseIndex;
         private double phase;
         private bool dragging;
@@ -448,8 +449,8 @@ namespace MiyaPet
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            Width = 240;
-            Height = 280;
+            Width = 280;
+            Height = 320;
             BackColor = Color.Magenta;
             TransparencyKey = Color.Magenta;
             DoubleBuffered = true;
@@ -459,7 +460,7 @@ namespace MiyaPet
             Top = area.Bottom - Height - 24;
             RestoreLayeredPosition();
 
-            sheet = LoadSheet(opt.Sheet);
+            frames = LoadFrames(opt.Sheet);
             anim = new Timer();
             anim.Interval = 33;
             anim.Tick += OnTick;
@@ -503,19 +504,23 @@ namespace MiyaPet
             }
         }
 
-        private static Bitmap LoadSheet(string path)
+        private static Dictionary<string, Bitmap> LoadFrames(string path)
         {
+            Dictionary<string, Bitmap> loaded = new Dictionary<string, Bitmap>();
             try
             {
-                if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+                if (string.IsNullOrEmpty(path) || !System.IO.Directory.Exists(path)) return loaded;
+                string[] names = new string[] { "idle", "wave", "cheer", "coding", "curious", "sleepy", "star_hop", "perch", "blink", "drag", "done", "error" };
+                for (int i = 0; i < names.Length; i++)
                 {
-                    return new Bitmap(path);
+                    string file = System.IO.Path.Combine(path, names[i] + ".png");
+                    if (System.IO.File.Exists(file)) loaded[names[i]] = new Bitmap(file);
                 }
             }
             catch
             {
             }
-            return null;
+            return loaded;
         }
 
         private void OnTick(object sender, EventArgs e)
@@ -533,6 +538,8 @@ namespace MiyaPet
             if (e.Button != MouseButtons.Left) return;
             dragging = true;
             dragOffset = e.Location;
+            poseIndex = Array.IndexOf(poses, "drag");
+            if (poseIndex < 0) poseIndex = 0;
         }
 
         private void OnMouseMove(object sender, MouseEventArgs e)
@@ -576,21 +583,6 @@ namespace MiyaPet
             return "星光也在看你写代码哦。";
         }
 
-        private Rectangle Cell(string name)
-        {
-            int col = 1;
-            int row = 0;
-            if (name == "wave") { col = 0; row = 0; }
-            else if (name == "idle") { col = 1; row = 0; }
-            else if (name == "perch") { col = 2; row = 0; }
-            else if (name == "coding") { col = 3; row = 0; }
-            else if (name == "star_hop") { col = 0; row = 1; }
-            else if (name == "sleepy") { col = 1; row = 1; }
-            else if (name == "curious") { col = 2; row = 1; }
-            else if (name == "cheer") { col = 3; row = 1; }
-            return new Rectangle(col * 480, row * 480, 480, 480);
-        }
-
         private void OnPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -599,18 +591,20 @@ namespace MiyaPet
 
             float breath = 1f + (float)Math.Sin(phase) * 0.03f;
             float bob = (float)Math.Sin(phase * 0.8) * 6f;
-            int size = 188;
+            int size = 220;
             int x = (Width - size) / 2;
             int y = Height - size - 18 + (int)bob;
 
-            if (sheet != null)
+            string pose = dragging ? "drag" : poses[Math.Max(0, Math.Min(poses.Length - 1, poseIndex))];
+            Bitmap frame = null;
+            if (frames != null) frames.TryGetValue(pose, out frame);
+            if (frame == null && frames != null) frames.TryGetValue("idle", out frame);
+            if (frame != null)
             {
-                string pose = poses[Math.Max(0, Math.Min(poses.Length - 1, poseIndex))];
-                Rectangle src = Cell(pose);
                 g.TranslateTransform(x + size / 2f, y + size / 2f);
                 g.ScaleTransform(breath, 2f - breath);
                 g.TranslateTransform(-(x + size / 2f), -(y + size / 2f));
-                g.DrawImage(sheet, new Rectangle(x, y, size, size), src, GraphicsUnit.Pixel);
+                g.DrawImage(frame, new Rectangle(x, y, size, size));
                 g.ResetTransform();
             }
             else

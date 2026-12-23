@@ -17,7 +17,7 @@ import {
 } from '../lib/security.mjs';
 import { parseTranscriptText, readContextUsage } from '../lib/transcript.mjs';
 import { KEYS, LOCALES, missingKeys, normalizeLocale, t } from '../lib/i18n.mjs';
-import { readWebpSize, sniffMedia } from '../lib/media.mjs';
+import { sniffMedia } from '../lib/media.mjs';
 import { applyEffort, effortFromIndex, scanFiber } from '../miya-loop/fiber.js';
 import { clampPetPosition, formatPetUsageBubble, homePetPosition, snapPetToComposer } from '../miya-loop/pet-engine.js';
 import { extractFilePath } from '../miya-loop/reveal.js';
@@ -332,7 +332,11 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
     assert.equal(traversal.status, 404);
 
     const manifest = await fetch(`${base}/miya-loop/sheets/manifest.json`).then((res) => res.json());
-    assert.equal(manifest.sprites.length, 8);
+    assert.equal(manifest.sprites.length, 12);
+    const idlePose = await fetch(`${base}/miya-loop/sheets/poses/idle.png`);
+    assert.equal(idlePose.status, 200);
+    const romance = await fetch(`${base}/videos/miya_romance_long.mp4`);
+    assert.equal(romance.status, 200);
   });
 });
 
@@ -393,27 +397,27 @@ test('i18n covers five locales and stable fallbacks', () => {
   assert.equal(t('zh-CN', 'missing.key'), 'missing.key');
 });
 
-test('sprite manifest and sheet dimensions stay intact', async () => {
-  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', 'manifest.json'), 'utf8'));
-  assert.equal(manifest.width, 1920);
-  assert.equal(manifest.height, 960);
-  assert.equal(manifest.cellWidth, 480);
-  assert.equal(manifest.cellHeight, 480);
-  assert.equal(manifest.columns, 4);
-  assert.equal(manifest.rows, 2);
-  const names = manifest.sprites.map((sprite) => sprite.name);
-  assert.deepEqual(names, ['wave', 'idle', 'perch', 'coding', 'star_hop', 'sleepy', 'curious', 'cheer']);
-  const cells = new Set(manifest.sprites.map((sprite) => `${sprite.column},${sprite.row}`));
-  assert.equal(cells.size, 8);
-  for (const sprite of manifest.sprites) {
-    assert.equal(sprite.column >= 0 && sprite.column < 4, true);
-    assert.equal(sprite.row >= 0 && sprite.row < 2, true);
-  }
+function readPngInfo(buffer) {
+  assert.equal(buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), true);
+  return {
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+    colorType: buffer[25],
+  };
+}
 
-  const webp = await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', manifest.image));
-  const size = readWebpSize(webp);
-  assert.deepEqual(size, { width: 1920, height: 960, alpha: true });
-  await fs.access(path.join(ROOT, 'miya-loop', 'sheets', manifest.fallbackPng));
+test('sprite manifest and gown poses stay intact', async () => {
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.frameWidth, 1024);
+  assert.equal(manifest.frameHeight, 1024);
+  const names = manifest.sprites.map((sprite) => sprite.name);
+  assert.deepEqual(names, ['idle', 'wave', 'cheer', 'coding', 'curious', 'sleepy', 'star_hop', 'perch', 'blink', 'drag', 'done', 'error']);
+  for (const sprite of manifest.sprites) {
+    const png = await fs.readFile(path.join(ROOT, 'miya-loop', 'sheets', sprite.file));
+    assert.deepEqual(readPngInfo(png), { width: 1024, height: 1024, colorType: 6 });
+  }
+  await assert.rejects(fs.access(path.join(ROOT, 'miya-loop', 'sheets', 'miya_chibi_sheet_rgba.webp')));
+  await assert.rejects(fs.access(path.join(ROOT, 'miya-loop', 'sheets', 'miya_chibi_sheet_rgba.png')));
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_masterpiece_16x9.mp4'));
   await fs.access(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_masterpiece_16x9.jpg'));
   await fs.access(path.join(ROOT, 'themes', 'gallery', 'preview_masterpiece.jpg'));
@@ -456,6 +460,12 @@ test('sprite manifest and sheet dimensions stay intact', async () => {
     'crystal-observatory',
     'snow-aurora',
   ]);
+  assert.equal(catalogFile.themes.some((theme) => JSON.stringify(theme).includes('romance')), false);
+
+  const romance = await fs.readFile(path.join(ROOT, 'videos', 'miya_romance_long.mp4'));
+  assert.equal(romance.subarray(4, 8).toString('ascii'), 'ftyp');
+  assert.equal(romance.length > 1_000_000, true);
+  assert.equal(romance.includes(Buffer.from('avc1')), true);
 
   assert.equal(sniffMedia(PNG_1X1).ext, '.png');
   assert.equal(sniffMedia(Buffer.from('not-a-file!!!!')), null);

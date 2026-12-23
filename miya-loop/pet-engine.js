@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 
-const IDLE_CYCLE = ['idle', 'curious', 'idle', 'wave', 'perch', 'sleepy', 'curious', 'idle'];
+const IDLE_CYCLE = ['idle', 'curious', 'idle', 'wave', 'blink', 'sleepy', 'curious', 'idle'];
 const CLICK_CYCLE = ['cheer', 'star_hop', 'wave', 'coding'];
 const POS_KEY = 'miya-pet-pos';
 
@@ -90,7 +90,7 @@ export function decodeSheet({ base, manifest, workerUrl }) {
     const timer = setTimeout(() => {
       worker.terminate();
       reject(new Error('sprite decode timed out'));
-    }, 12000);
+    }, 30000);
     worker.onmessage = (event) => {
       clearTimeout(timer);
       worker.terminate();
@@ -103,7 +103,7 @@ export function decodeSheet({ base, manifest, workerUrl }) {
       reject(event.error || new Error('worker failed'));
     };
     worker.postMessage({
-      url: `${base}/miya-loop/sheets/${manifest.image}`,
+      base,
       manifest,
     });
   });
@@ -151,24 +151,48 @@ export function createPet(options) {
   let dragging = false;
   let hovering = false;
   let reactUntil = 0;
+  let lastBlink = performance.now();
   const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  const size = () => options.size || 168;
+  const size = () => options.size || 220;
   const pad = () => 18;
+
+  function overlaps(a, b) {
+    return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+  }
 
   function placeBubble() {
     if (!bubble) return;
+    bubble.style.top = '';
+    bubble.style.bottom = '';
+    bubble.style.left = '';
+    bubble.style.right = '';
     const rect = options.stage?.getBoundingClientRect?.();
     const viewW = globalThis.innerWidth || 1280;
     const onRight = rect ? rect.left + rect.width / 2 > viewW * 0.46 : false;
     bubble.classList.toggle('is-left', onRight);
+    if (bubble.hidden || !rect) return;
+    const dock = globalThis.document?.getElementById?.('miya-ctx-dock')?.getBoundingClientRect?.();
+    if (!dock) return;
+    const box = bubble.getBoundingClientRect();
+    if (!overlaps(box, dock)) return;
+    const gap = 10;
+    const preferRight = rect.left < viewW * 0.5;
+    const left = preferRight
+      ? Math.min(viewW - box.width - 8, Math.max(dock.right + gap, rect.right + gap))
+      : Math.max(8, Math.min(rect.left - box.width - gap, dock.left - box.width - gap));
+    const top = Math.max(8, dock.bottom + gap);
+    bubble.style.left = `${left - rect.left}px`;
+    bubble.style.right = 'auto';
+    bubble.style.top = `${top - rect.top}px`;
+    bubble.style.bottom = 'auto';
   }
 
   function sayText(text, holdMs = 3200) {
     if (!bubble) return;
-    placeBubble();
     bubble.textContent = text;
     bubble.hidden = false;
+    placeBubble();
     bubble.classList.remove('is-pop');
     void bubble.offsetWidth;
     bubble.classList.add('is-pop');
@@ -244,19 +268,19 @@ export function createPet(options) {
     }
     if (kind === 'done') {
       reactUntil = now + 2200;
-      setPose('cheer', 1800, true);
+      setPose('done', 1800, false);
       say('pet.done');
       return;
     }
     if (kind === 'error') {
       reactUntil = now + 2400;
-      setPose('curious', 1800, false);
+      setPose('error', 1800, false);
       say('pet.error');
       return;
     }
     if (kind === 'drag') {
       perched = false;
-      setPose('star_hop', 900, false);
+      setPose('drag', 900, false);
     }
   }
 
@@ -357,6 +381,7 @@ export function createPet(options) {
       clampNow();
       writePetPosition(target.x, target.y);
       if (perched) setPose('perch', 2400, true);
+      else setPose('idle', 1200, false);
       options.onMove?.(target.x, target.y, perched);
     }
     try { canvas.releasePointerCapture?.(event.pointerId); } catch { /* ignore */ }
@@ -381,10 +406,15 @@ export function createPet(options) {
 
     if (poseMix < 1) poseMix = Math.min(1, poseMix + dt / 0.22);
 
-    if (now > poseUntil && now > reactUntil && now - idleAt > 4600) {
+    if (pose === 'blink' && now > poseUntil && !dragging) {
+      setPose(perched ? 'perch' : hovering ? 'curious' : 'idle', 1600, false);
+    } else if (!dragging && !perched && pose === 'idle' && now > poseUntil && now > reactUntil && now - lastBlink > 3200) {
+      lastBlink = now;
+      setPose('blink', 220, false);
+    } else if (now > poseUntil && now > reactUntil && now - idleAt > 4600) {
       idleIndex = (idleIndex + 1) % IDLE_CYCLE.length;
       const next = perched ? 'perch' : hovering ? 'curious' : IDLE_CYCLE[idleIndex];
-      setPose(next, 2400, next !== 'idle' && next !== 'perch' && idleIndex % 3 === 0);
+      setPose(next, next === 'blink' ? 220 : 2400, next !== 'idle' && next !== 'perch' && next !== 'blink' && idleIndex % 3 === 0);
     }
 
     const motion = reduced() ? 0 : 1;

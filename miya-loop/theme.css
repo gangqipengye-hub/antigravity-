@@ -264,7 +264,7 @@ html[data-miya-material="aurora"] .demo-top {
   top: 0;
   z-index: 2147483003;
   width: 220px;
-  height: 236px;
+  height: 244px;
   pointer-events: none;
 }
 
@@ -272,8 +272,9 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-bubble {
   position: absolute;
-  left: calc(100% - 42px);
-  bottom: 58%;
+  left: calc(100% + 10px);
+  top: 18%;
+  bottom: auto;
   transform: none;
   width: max-content;
   max-width: 220px;
@@ -289,7 +290,7 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-bubble.is-left {
   left: auto;
-  right: calc(100% - 42px);
+  right: calc(100% + 10px);
 }
 
 .miya-reveal-menu {

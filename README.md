@@ -52,7 +52,7 @@ node .\uninstall.mjs
 - **双层壁纸库**：`themes/gallery/catalog.json` 支持动态 MP4 / 静态 JPG 切换、本地导入 MP4/WebM/JPG/PNG/WebP、自动轮换，以及 `/api/wallpaper/download`。
 - **动态画面**：默认使用星海回眸杰作循环。视频铺满窗口且不拉伸，片尾交叉淡入以实现无缝循环；无法播放或系统要求减少动态时回退到静态图。可读性遮罩只加在界面文字附近，壁纸主体保持可见。
 - **浏览器预览**：`/demo` 在未启动 Antigravity 时也能预览壁纸、磨砂界面、晶簇开场和桌宠。
-- **星弥桌宠**：页面里只保留一只桌宠。画布用 Worker + `createImageBitmap` 解码 `miya_chibi_sheet_rgba.webp`，带呼吸、漂浮、点击星屑、平滑换姿、弹簧拖拽和中/英/日/韩气泡。拖到输入框上沿附近会吸附并坐下，再拖开即可离开。点击桌宠会显示上下文用量（若记录里有额度也会显示）和一句星弥台词。完成与出错时会换姿势并说话。
+- **星弥桌宠**：页面里只保留一只桌宠。画布用 Worker + `createImageBitmap` 解码 `miya-loop/sheets/poses/` 里的 12 张透明星裙姿势，带呼吸、漂浮、眨眼、点击星屑、平滑换姿、弹簧拖拽和中/英/日/韩气泡。拖动时使用拖拽姿势。拖到输入框上沿附近会吸附并改用坐下的 perch 姿势，再拖开即可离开。点击桌宠会在上下文卡片外侧显示用量（若记录里有额度也会显示）和一句星弥台词。完成与出错时分别使用 done、error 姿势并说话。
 - **快捷光球**：悬停这只桌宠时出现材质 / 模糊 / 亮度 / 重播开场 / 设置，不再另放一只栖息小人。
 - **Windows 托盘**：`MiyaPetHost.exe --tray` 提供显示/隐藏桌宠、回到原位、退出主题。
 - **思考强度**：插在 `[data-testid="model-selector-trigger"]` 旁，四档 `低 / 中 / 高 / 超` 对应 `low / medium / high / xhigh`，读取 React fiber 的 `setSelectedModel` / `effortIndex`，界面变化时回退到菜单点击。
@@ -117,7 +117,25 @@ tests/companion.test.mjs        node --test suite
 - `meteor-hill` 流星雨山丘 · 星弥: `themes/meteor-hill/meteor_hill_16x9.jpg`, `themes/meteor-hill/meteor_hill_16x9.mp4`, `themes/gallery/preview_meteor_hill.jpg`
 - `crystal-observatory` 水晶天文台 · 星弥: `themes/crystal-observatory/crystal_observatory_16x9.jpg`, `themes/crystal-observatory/crystal_observatory_16x9.mp4`, `themes/gallery/preview_crystal_observatory.jpg`
 - `snow-aurora` 雪夜极光 · 星弥: `themes/snow-aurora/snow_aurora_16x9.jpg`, `themes/snow-aurora/snow_aurora_16x9.mp4`, `themes/gallery/preview_snow_aurora.jpg`
-- `miya-loop/sheets/miya_chibi_sheet_rgba.webp` 与 `manifest.json`
+桌宠姿势 · Desktop pet poses, 12 transparent 1024×1024 PNGs:
+
+- `miya-loop/sheets/poses/idle.png`
+- `miya-loop/sheets/poses/wave.png`
+- `miya-loop/sheets/poses/cheer.png`
+- `miya-loop/sheets/poses/coding.png`
+- `miya-loop/sheets/poses/curious.png`
+- `miya-loop/sheets/poses/sleepy.png`
+- `miya-loop/sheets/poses/star_hop.png`
+- `miya-loop/sheets/poses/perch.png`
+- `miya-loop/sheets/poses/blink.png`
+- `miya-loop/sheets/poses/drag.png`
+- `miya-loop/sheets/poses/done.png`
+- `miya-loop/sheets/poses/error.png`
+- `miya-loop/sheets/manifest.json`
+
+附加视频 · Extra video, not a wallpaper:
+
+- `videos/miya_romance_long.mp4`：约 58 秒、848×480、H.264 yuv420p 的星弥长片。它保存在仓库里，不会进入壁纸库，也不会替换默认的 Starlight Gaze。
 
 ## 测试 · Tests
 
