@@ -105,7 +105,7 @@ tests/companion.test.mjs        node --test suite
 - `themes/starlight-miya/starlight_miya_16x9.mp4`
 - `themes/gallery/preview_starlight.jpg`
 
-可选星裙场景 · Selectable gown scenes, each with a still, a 10-second loop, and a thumbnail:
+可选星裙场景 · Selectable gown scenes, each with a 1280×720 still, a 1280×720 10-second loop, and a thumbnail:
 
 - `moonlit-lake` 月湖倒影 · 星弥: `themes/moonlit-lake/moonlit_lake_16x9.jpg`, `themes/moonlit-lake/moonlit_lake_16x9.mp4`, `themes/gallery/preview_moonlit_lake.jpg`
 - `meteor-hill` 流星雨山丘 · 星弥: `themes/meteor-hill/meteor_hill_16x9.jpg`, `themes/meteor-hill/meteor_hill_16x9.mp4`, `themes/gallery/preview_meteor_hill.jpg`

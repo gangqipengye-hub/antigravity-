@@ -39,6 +39,24 @@ function fakeReq({ method = 'GET', host, origin, remote = '127.0.0.1', headers =
   };
 }
 
+function mp4VideoSize(buffer) {
+  for (const codec of ['avc1', 'avc3']) {
+    let index = 0;
+    const marker = Buffer.from(codec);
+    while ((index = buffer.indexOf(marker, index)) !== -1) {
+      if (index + 30 < buffer.length) {
+        const width = buffer.readUInt16BE(index + 28);
+        const height = buffer.readUInt16BE(index + 30);
+        if (width >= 16 && height >= 16 && width <= 7680 && height <= 4320) {
+          return { width, height };
+        }
+      }
+      index += 4;
+    }
+  }
+  return null;
+}
+
 function requestWithHost(port, pathname, host) {
   return new Promise((resolve, reject) => {
     const req = http.request({
@@ -247,6 +265,12 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
       headers: { Range: 'bytes=0-15' },
     });
     assert.equal(gownVideo.status, 206);
+    for (const id of ['moonlit-lake', 'meteor-hill', 'crystal-observatory', 'snow-aurora']) {
+      const head = await fetch(`${base}/media/builtin/${id}/dynamic`, { method: 'HEAD' });
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get('content-type'), 'video/mp4');
+      assert.equal(Number(head.headers.get('content-length')) > 7_000_000, true);
+    }
     const gownStill = await fetch(`${base}/media/builtin/snow-aurora/static`);
     assert.equal(gownStill.status, 200);
     const gownPreview = await fetch(`${base}/media/builtin/crystal-observatory/preview`);
@@ -366,6 +390,15 @@ test('sprite manifest and sheet dimensions stay intact', async () => {
     ['themes', 'gallery', 'preview_snow_aurora.jpg'],
   ]) {
     await fs.access(path.join(ROOT, ...file));
+  }
+  for (const file of [
+    ['themes', 'moonlit-lake', 'moonlit_lake_16x9.mp4'],
+    ['themes', 'meteor-hill', 'meteor_hill_16x9.mp4'],
+    ['themes', 'crystal-observatory', 'crystal_observatory_16x9.mp4'],
+    ['themes', 'snow-aurora', 'snow_aurora_16x9.mp4'],
+  ]) {
+    const video = await fs.readFile(path.join(ROOT, ...file));
+    assert.deepEqual(mp4VideoSize(video), { width: 1280, height: 720 });
   }
 
   const catalogFile = JSON.parse(await fs.readFile(path.join(ROOT, 'themes', 'gallery', 'catalog.json'), 'utf8'));
