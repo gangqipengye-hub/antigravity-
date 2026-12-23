@@ -1,8 +1,9 @@
 import { normalizeLocale, t } from './i18n.js';
 import { playSplash } from './splash-choreography.js';
 import { mountWallpaper } from './wallpaper.js';
-import { clampPetPosition, createPet, decodeSheet, loadManifest, readPetPosition } from './pet-engine.js';
+import { clampPetPosition, createPet, decodeSheet, homePetPosition, loadManifest, readPetPosition } from './pet-engine.js';
 import { findComposer } from './compact.js';
+import { pathFromNode } from './reveal.js';
 import {
   apiFetch,
   apiJson,
@@ -79,15 +80,30 @@ export async function mount(config) {
     },
   });
 
-  const peek = createComposerPeek({
-    findComposer: () => findComposer(document),
-    onOrb: (id) => onOrb(id),
-  });
-
   let pet = null;
   let petStage = null;
 
+  const peek = createComposerPeek({
+    findComposer: () => findComposer(document),
+    getPetStage: () => petStage,
+    onOrb: (id) => onOrb(id),
+  });
+
+  function composerRect() {
+    const node = findComposer(document);
+    if (!node) return null;
+    const rect = node.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+  }
+
+  function removeDuplicatePets() {
+    for (const node of document.querySelectorAll('#miya-composer-peek, #miya-pet-stage')) {
+      if (node !== petStage) node.remove();
+    }
+  }
+
   async function ensurePet() {
+    removeDuplicatePets();
     if (!settings.petEnabled) {
       petStage?.remove();
       pet?.destroy();
@@ -112,11 +128,8 @@ export async function mount(config) {
         workerUrl: `${base}/miya-loop/pet-worker.js`,
       });
       const saved = readPetPosition();
-      const spot = clampPetPosition(
-        saved?.x ?? Math.max(16, window.innerWidth - 220),
-        saved?.y ?? Math.max(16, window.innerHeight - 250),
-        168,
-      );
+      const home = homePetPosition(168);
+      const spot = clampPetPosition(saved?.x ?? home.x, saved?.y ?? home.y, 168);
       pet = createPet({
         canvas,
         bubble,
@@ -126,8 +139,11 @@ export async function mount(config) {
         x: spot.x,
         y: spot.y,
         size: 168,
+        getUsage: () => lastUsage,
+        getComposerRect: () => composerRect(),
       });
       pet.moveTo(spot.x, spot.y);
+      removeDuplicatePets();
     } catch (error) {
       console.warn('[miya] pet unavailable', error);
     }
@@ -186,9 +202,22 @@ export async function mount(config) {
     }
   }
 
+  function splashMode() {
+    if (settings.splash === 'once') return settings.splashSeen ? 'off' : 'full';
+    return settings.splash;
+  }
+
+  async function markSplashSeen() {
+    if (settings.splash !== 'once' || settings.splashSeen) return;
+    settings = await apiJson(api, '/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ splashSeen: true }),
+    });
+  }
+
   async function replaySplash() {
     await playSplash({
-      mode: settings.splash === 'off' ? 'fast' : settings.splash,
+      mode: settings.splash === 'fast' ? 'fast' : 'full',
       skipLabel: t(locale, 'splash.skip'),
       host: document.body,
     });
@@ -219,7 +248,7 @@ export async function mount(config) {
       const source = new EventSource(`${base}/api/events`);
       source.addEventListener('settings', (event) => {
         settings = JSON.parse(event.data);
-        refreshWallpaper().catch(() => {});
+        refreshWallpaper().then(() => ensurePet()).catch(() => {});
       });
       source.addEventListener('wallpaper', () => { refreshWallpaper().catch(() => {}); });
       source.addEventListener('context', (event) => {
@@ -231,6 +260,8 @@ export async function mount(config) {
         if (command.type === 'compact') hostCompact();
         if (command.type === 'splash') replaySplash();
         if (command.type === 'effort' && command.effort) updateSettings({ effort: command.effort });
+        if (command.type === 'pet-reset') pet?.resetHome?.();
+        if (command.type === 'pet-error') pet?.react?.('error');
       });
       source.onerror = () => {};
     } catch {
@@ -240,6 +271,10 @@ export async function mount(config) {
 
   function onHostResize() {
     if (!pet) return;
+    if (pet.isPerched?.()) {
+      pet.perch(composerRect());
+      return;
+    }
     const pos = pet.position();
     const next = clampPetPosition(pos.x, pos.y, 168);
     pet.moveTo(next.x, next.y);
@@ -252,10 +287,43 @@ export async function mount(config) {
     }, true);
   }
 
+  function bindFileReveal() {
+    document.addEventListener('contextmenu', (event) => {
+      const filePath = pathFromNode(event.target);
+      if (!filePath) return;
+      event.preventDefault();
+      const existing = document.getElementById('miya-reveal-menu');
+      existing?.remove();
+      const menu = document.createElement('button');
+      menu.id = 'miya-reveal-menu';
+      menu.type = 'button';
+      menu.className = 'miya-btn miya-reveal-menu';
+      menu.textContent = t(locale, 'reveal.explorer');
+      menu.style.left = `${Math.min(event.clientX, window.innerWidth - 220)}px`;
+      menu.style.top = `${Math.min(event.clientY, window.innerHeight - 48)}px`;
+      menu.addEventListener('click', async () => {
+        menu.remove();
+        try {
+          await apiJson(api, '/api/reveal', { method: 'POST', body: JSON.stringify({ path: filePath }) });
+        } catch {
+          pet?.react?.('error');
+        }
+      });
+      document.body.append(menu);
+      const dismiss = () => {
+        menu.remove();
+        document.removeEventListener('pointerdown', dismiss, true);
+      };
+      setTimeout(() => document.addEventListener('pointerdown', dismiss, true), 0);
+    }, true);
+  }
+
   let thinking = false;
   function pollThinking() {
     const busy = Boolean(document.querySelector('[aria-busy="true"], [data-thinking="true"]'));
+    const failed = Boolean(document.querySelector('[data-status="error"], [aria-invalid="true"], .error, [class*="error-banner"]'));
     if (busy && !thinking) pet?.react?.('think');
+    if (!busy && thinking) pet?.react?.(failed ? 'error' : 'done');
     thinking = busy;
   }
 
@@ -264,17 +332,19 @@ export async function mount(config) {
   connectEvents();
   pollContext();
   bindPetReactions();
+  bindFileReveal();
   window.addEventListener('resize', onHostResize);
   const contextTimer = setInterval(pollContext, 2500);
   const elevateTimer = setInterval(elevateApp, 2000);
   const thinkTimer = setInterval(pollThinking, 1200);
 
-  if (settings.splash !== 'off') {
+  const initialSplash = splashMode();
+  if (initialSplash !== 'off') {
     playSplash({
-      mode: settings.splash,
+      mode: initialSplash,
       skipLabel: t(locale, 'splash.skip'),
       host: document.body,
-    }).catch(() => {});
+    }).then(() => markSplashSeen()).catch(() => {});
   }
 
   const host = {

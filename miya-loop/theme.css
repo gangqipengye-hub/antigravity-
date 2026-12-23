@@ -206,24 +206,12 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-ctx-compact { width: 100%; }
 
-#miya-composer-peek {
+#miya-pet-orbs {
   position: fixed;
-  z-index: 2147483002;
+  z-index: 2147483004;
   width: 120px;
   height: 120px;
-  transition: left 280ms cubic-bezier(.2, .8, .2, 1), top 280ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.miya-peek-sprite {
-  width: 120px;
-  height: 120px;
-  background-image: url("/miya-loop/sheets/miya_chibi_sheet_rgba.webp");
-  background-size: 400% 200%;
-  background-position: 66.666% 0%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 10px 18px rgba(8, 6, 24, 0.45));
-  cursor: grab;
-  animation: miya-bob 3.6s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .miya-orbs {
@@ -254,8 +242,8 @@ html[data-miya-material="aurora"] .demo-top {
   pointer-events: none;
 }
 
-#miya-composer-peek.is-hot .miya-orb,
-#miya-composer-peek:focus-within .miya-orb {
+#miya-pet-orbs.is-hot .miya-orb,
+#miya-pet-orbs:focus-within .miya-orb {
   opacity: 1;
   pointer-events: auto;
   transform: translate(var(--orb-x, 0px), var(--orb-y, -72px)) scale(1);
@@ -275,8 +263,8 @@ html[data-miya-material="aurora"] .demo-top {
   left: 0;
   top: 0;
   z-index: 2147483003;
-  width: 196px;
-  height: 228px;
+  width: 220px;
+  height: 236px;
   pointer-events: none;
 }
 
@@ -284,15 +272,29 @@ html[data-miya-material="aurora"] .demo-top {
 
 .miya-bubble {
   position: absolute;
-  left: 50%;
-  bottom: 86%;
-  transform: translateX(-50%);
-  max-width: 180px;
+  left: calc(100% - 42px);
+  bottom: 58%;
+  transform: none;
+  width: max-content;
+  max-width: 220px;
   padding: 8px 10px;
   border-radius: 14px 14px 14px 4px;
   font: 600 12px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   pointer-events: none;
   z-index: 2;
+  white-space: pre-line;
+  background: rgba(12, 10, 32, 0.88);
+  color: #f7f3ff;
+}
+
+.miya-bubble.is-left {
+  left: auto;
+  right: calc(100% - 42px);
+}
+
+.miya-reveal-menu {
+  position: fixed;
+  z-index: 2147483006;
 }
 
 .miya-bubble.is-pop { animation: miya-pop 280ms ease; }
@@ -407,8 +409,8 @@ html[data-miya-material="aurora"] .demo-top {
 }
 
 @keyframes miya-pop {
-  from { transform: translateX(-50%) translateY(6px) scale(0.96); opacity: 0; }
-  to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+  from { transform: translateY(6px) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 @media (max-width: 720px) {
@@ -428,5 +430,5 @@ html[data-miya-material="aurora"] .demo-top {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .miya-peek-sprite, .miya-wall-layer, .miya-orb { animation: none; transition: none; }
+  .miya-wall-layer, .miya-orb { animation: none; transition: none; }
 }

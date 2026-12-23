@@ -4,6 +4,8 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Net.Http;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -16,6 +18,8 @@ namespace MiyaPet
         public string Token = "";
         public string Locale = "zh-CN";
         public string Sheet = "";
+        public string Companion = "http://127.0.0.1:19839";
+        public bool Tray = false;
 
         public static Options Parse(string[] args)
         {
@@ -28,6 +32,8 @@ namespace MiyaPet
                 else if (arg.StartsWith("--token=")) opt.Token = arg.Substring(8);
                 else if (arg.StartsWith("--locale=")) opt.Locale = arg.Substring(9);
                 else if (arg.StartsWith("--sheet=")) opt.Sheet = arg.Substring(8);
+                else if (arg.StartsWith("--companion=")) opt.Companion = arg.Substring(12).TrimEnd('/');
+                else if (arg == "--tray") opt.Tray = true;
             }
             if (opt.Url.IndexOf("locale=", StringComparison.OrdinalIgnoreCase) < 0)
             {
@@ -70,6 +76,11 @@ namespace MiyaPet
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Options opt = Options.Parse(args);
+            if (opt.Tray)
+            {
+                Application.Run(new TrayContext(opt));
+                return;
+            }
             if (WebViewReady())
             {
                 Application.Run(new WebPetForm(opt));
@@ -91,6 +102,146 @@ namespace MiyaPet
             {
                 return false;
             }
+        }
+    }
+
+    internal sealed class TrayContext : ApplicationContext
+    {
+        private readonly Options opt;
+        private readonly NotifyIcon tray;
+        private readonly HttpClient http = new HttpClient();
+        private bool petVisible = true;
+
+        public TrayContext(Options opt)
+        {
+            this.opt = opt;
+            tray = new NotifyIcon();
+            tray.Icon = MakeIcon();
+            tray.Visible = true;
+            tray.Text = "Miya Theme";
+            tray.ContextMenuStrip = BuildMenu();
+            tray.DoubleClick += delegate { TogglePet(); };
+            RefreshState();
+        }
+
+        private ContextMenuStrip BuildMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add(Label("show"), null, delegate { SetPet(true); });
+            menu.Items.Add(Label("hide"), null, delegate { SetPet(false); });
+            menu.Items.Add(Label("reset"), null, delegate { Post("/api/command", "{\"type\":\"pet-reset\"}"); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Label("quit"), null, delegate { QuitTheme(); });
+            return menu;
+        }
+
+        private string Label(string key)
+        {
+            string locale = opt.Locale ?? "zh-CN";
+            if (key == "show")
+            {
+                if (locale.StartsWith("ja")) return "ペットを表示";
+                if (locale.StartsWith("ko")) return "펫 보이기";
+                if (locale.StartsWith("en")) return "Show pet";
+                if (locale.IndexOf("TW") >= 0) return "顯示桌寵";
+                return "显示桌宠";
+            }
+            if (key == "hide")
+            {
+                if (locale.StartsWith("ja")) return "ペットを隠す";
+                if (locale.StartsWith("ko")) return "펫 숨기기";
+                if (locale.StartsWith("en")) return "Hide pet";
+                if (locale.IndexOf("TW") >= 0) return "隱藏桌寵";
+                return "隐藏桌宠";
+            }
+            if (key == "reset")
+            {
+                if (locale.StartsWith("ja")) return "位置を戻す";
+                if (locale.StartsWith("ko")) return "펫 위치 되돌리기";
+                if (locale.StartsWith("en")) return "Reset pet position";
+                return "回到原位";
+            }
+            if (locale.StartsWith("ja")) return "テーマを終了";
+            if (locale.StartsWith("ko")) return "테마 종료";
+            if (locale.StartsWith("en")) return "Quit theme";
+            if (locale.IndexOf("TW") >= 0) return "結束主題";
+            return "退出主题";
+        }
+
+        private async void RefreshState()
+        {
+            try
+            {
+                HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, opt.Companion + "/api/settings");
+                req.Headers.TryAddWithoutValidation("X-Miya-Token", opt.Token);
+                HttpResponseMessage res = await http.SendAsync(req);
+                string json = await res.Content.ReadAsStringAsync();
+                petVisible = json.IndexOf("\"petEnabled\":false", StringComparison.Ordinal) < 0;
+            }
+            catch
+            {
+            }
+        }
+
+        private void TogglePet()
+        {
+            SetPet(!petVisible);
+        }
+
+        private void SetPet(bool enabled)
+        {
+            petVisible = enabled;
+            Post("/api/settings", enabled ? "{\"petEnabled\":true}" : "{\"petEnabled\":false}");
+        }
+
+        private void QuitTheme()
+        {
+            Post("/api/shutdown", "{}");
+            tray.Visible = false;
+            ExitThread();
+        }
+
+        private async void Post(string path, string json)
+        {
+            try
+            {
+                HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, opt.Companion + path);
+                req.Headers.TryAddWithoutValidation("X-Miya-Token", opt.Token);
+                req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                await http.SendAsync(req);
+            }
+            catch
+            {
+            }
+        }
+
+        private static Icon MakeIcon()
+        {
+            Bitmap bmp = new Bitmap(16, 16);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                using (Brush brush = new SolidBrush(Color.FromArgb(255, 167, 139, 250)))
+                {
+                    g.FillEllipse(brush, 1, 1, 14, 14);
+                }
+                using (Brush star = new SolidBrush(Color.FromArgb(255, 246, 213, 138)))
+                {
+                    g.FillEllipse(star, 6, 5, 4, 4);
+                }
+            }
+            return Icon.FromHandle(bmp.GetHicon());
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                tray.Visible = false;
+                tray.Dispose();
+                http.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 

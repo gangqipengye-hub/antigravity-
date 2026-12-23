@@ -21,6 +21,45 @@ export function clampPetPosition(x, y, size, view = globalThis) {
   };
 }
 
+export function homePetPosition(size, view = globalThis) {
+  const width = view.innerWidth || 1280;
+  const mobile = width < 720;
+  if (mobile) return clampPetPosition(8, Math.max(280, (view.innerHeight || 800) - 430), size, view);
+  return clampPetPosition(28, 268, size, view);
+}
+
+export function snapPetToComposer(x, y, size, composer, view = globalThis, threshold = 72) {
+  const clamped = clampPetPosition(x, y, size, view);
+  if (!composer || !Number.isFinite(composer.top)) return { ...clamped, perched: false };
+  const feet = clamped.y + size * 0.92;
+  const centerX = clamped.x + size / 2;
+  const nearEdge = Math.abs(feet - composer.top) <= threshold;
+  const overComposer = centerX >= composer.left - 12 && centerX <= composer.right + 12;
+  if (!nearEdge || !overComposer) return { ...clamped, perched: false };
+  const minX = Math.max(8, composer.left + 8);
+  const maxX = Math.min((view.innerWidth || 1280) - size - 8, composer.right - size - 8);
+  const perchedX = Math.min(Math.max(clamped.x, minX), Math.max(minX, maxX));
+  const perchedY = composer.top - size * 0.78;
+  return { ...clampPetPosition(perchedX, perchedY, size, view), perched: true };
+}
+
+export function formatPetUsageBubble(locale, usage, line) {
+  const parts = [line];
+  if (usage?.available) {
+    const tokens = Number(usage.totalInputTokens || 0).toLocaleString();
+    const hit = Math.round((usage.cacheHitRate || 0) * 1000) / 10;
+    parts.push(`${t(locale, 'context.tokens')} ${tokens}`);
+    parts.push(`${t(locale, 'context.cache')} ${hit}%`);
+    if (usage.model) parts.push(`${t(locale, 'context.model')} ${usage.model}`);
+    if (Number.isFinite(usage.quotaRemaining)) {
+      parts.push(`${t(locale, 'context.quota')} ${usage.quotaRemaining}`);
+    }
+  } else {
+    parts.push(t(locale, 'context.empty'));
+  }
+  return parts.join('\n');
+}
+
 export function readPetPosition() {
   try {
     const raw = JSON.parse(globalThis.localStorage?.getItem(POS_KEY) || 'null');
@@ -99,7 +138,10 @@ export function createPet(options) {
   };
   const target = { x: pos.x.value, y: pos.y.value };
   let pose = options.pose || 'idle';
+  let prevPose = pose;
+  let poseMix = 1;
   let poseUntil = 0;
+  let perched = false;
   let idleIndex = 0;
   let clickIndex = 0;
   let last = performance.now();
@@ -114,15 +156,28 @@ export function createPet(options) {
   const size = () => options.size || 168;
   const pad = () => 18;
 
-  function say(key) {
+  function placeBubble() {
     if (!bubble) return;
-    bubble.textContent = t(locale(), key);
+    const rect = options.stage?.getBoundingClientRect?.();
+    const viewW = globalThis.innerWidth || 1280;
+    const onRight = rect ? rect.left + rect.width / 2 > viewW * 0.46 : false;
+    bubble.classList.toggle('is-left', onRight);
+  }
+
+  function sayText(text, holdMs = 3200) {
+    if (!bubble) return;
+    placeBubble();
+    bubble.textContent = text;
     bubble.hidden = false;
     bubble.classList.remove('is-pop');
     void bubble.offsetWidth;
     bubble.classList.add('is-pop');
     clearTimeout(say.timer);
-    say.timer = setTimeout(() => { bubble.hidden = true; }, 2600);
+    say.timer = setTimeout(() => { bubble.hidden = true; }, holdMs);
+  }
+
+  function say(key) {
+    sayText(t(locale(), key));
   }
 
   function burst(kind) {
@@ -144,12 +199,22 @@ export function createPet(options) {
   }
 
   function setPose(next, holdMs = 1600, speak = true) {
+    if (next !== pose) {
+      prevPose = pose;
+      poseMix = reduced() ? 1 : 0;
+    }
     pose = next;
     poseUntil = performance.now() + holdMs;
     idleAt = performance.now();
     if (next === 'cheer' || next === 'star_hop' || next === 'wave') burst(next);
     if (speak) say(`pet.${next}`);
     options.onPose?.(next);
+  }
+
+  function showClickBubble() {
+    const usage = options.getUsage?.() || null;
+    const line = t(locale(), perched ? 'pet.perch' : 'pet.click');
+    sayText(formatPetUsageBubble(locale(), usage, line), 4200);
   }
 
   function react(kind) {
@@ -177,7 +242,20 @@ export function createPet(options) {
       say('pet.think');
       return;
     }
+    if (kind === 'done') {
+      reactUntil = now + 2200;
+      setPose('cheer', 1800, true);
+      say('pet.done');
+      return;
+    }
+    if (kind === 'error') {
+      reactUntil = now + 2400;
+      setPose('curious', 1800, false);
+      say('pet.error');
+      return;
+    }
     if (kind === 'drag') {
+      perched = false;
       setPose('star_hop', 900, false);
     }
   }
@@ -226,6 +304,7 @@ export function createPet(options) {
     pointer.y = event.clientY;
     canvas.setPointerCapture?.(event.pointerId);
     dragging = true;
+    perched = false;
     canvas.style.cursor = 'grabbing';
     options.onDragStart?.();
   }
@@ -266,11 +345,19 @@ export function createPet(options) {
     if (!pointer.moved) {
       const next = CLICK_CYCLE[clickIndex % CLICK_CYCLE.length];
       clickIndex += 1;
-      setPose(next, 1800, true);
+      setPose(next, 1800, false);
+      showClickBubble();
+      options.onClick?.();
     } else if (options.dragMode !== 'external') {
+      const composer = options.getComposerRect?.();
+      const snapped = snapPetToComposer(target.x, target.y, size(), composer);
+      target.x = snapped.x;
+      target.y = snapped.y;
+      perched = snapped.perched;
       clampNow();
       writePetPosition(target.x, target.y);
-      options.onMove?.(target.x, target.y);
+      if (perched) setPose('perch', 2400, true);
+      options.onMove?.(target.x, target.y, perched);
     }
     try { canvas.releasePointerCapture?.(event.pointerId); } catch { /* ignore */ }
   }
@@ -292,10 +379,12 @@ export function createPet(options) {
       }
     }
 
+    if (poseMix < 1) poseMix = Math.min(1, poseMix + dt / 0.22);
+
     if (now > poseUntil && now > reactUntil && now - idleAt > 4600) {
       idleIndex = (idleIndex + 1) % IDLE_CYCLE.length;
-      const next = hovering ? 'curious' : IDLE_CYCLE[idleIndex];
-      setPose(next, 2400, next !== 'idle' && idleIndex % 3 === 0);
+      const next = perched ? 'perch' : hovering ? 'curious' : IDLE_CYCLE[idleIndex];
+      setPose(next, 2400, next !== 'idle' && next !== 'perch' && idleIndex % 3 === 0);
     }
 
     const motion = reduced() ? 0 : 1;
@@ -305,10 +394,16 @@ export function createPet(options) {
     const css = size();
     ctx.clearRect(0, 0, css, css + pad());
     const image = frames[pose] || frames.idle;
+    const previous = frames[prevPose] || frames.idle;
     if (image) {
       ctx.save();
       ctx.translate(css * 0.5, css * 0.56 + bob + 6);
       ctx.scale(squash, 2 - squash);
+      if (previous && poseMix < 1) {
+        ctx.globalAlpha = 1 - poseMix;
+        ctx.drawImage(previous, -css * 0.46, -css * 0.5, css * 0.92, css * 0.92);
+      }
+      ctx.globalAlpha = poseMix < 1 ? poseMix : 1;
       ctx.drawImage(image, -css * 0.46, -css * 0.5, css * 0.92, css * 0.92);
       ctx.restore();
     }
@@ -364,6 +459,25 @@ export function createPet(options) {
       pos.y.velocity = 0;
       if (options.stage) options.stage.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
       if (persist) writePetPosition(next.x, next.y);
+      placeBubble();
+    },
+    perch(composer) {
+      const snapped = snapPetToComposer(target.x, target.y, size(), composer);
+      if (!snapped.perched) return false;
+      perched = true;
+      this.moveTo(snapped.x, snapped.y, true);
+      setPose('perch', 2400, false);
+      return true;
+    },
+    resetHome() {
+      perched = false;
+      const home = homePetPosition(size());
+      this.moveTo(home.x, home.y, true);
+      setPose('wave', 1600, true);
+      return home;
+    },
+    isPerched() {
+      return perched;
     },
     destroy() {
       running = false;

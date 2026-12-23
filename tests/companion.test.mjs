@@ -19,7 +19,10 @@ import { parseTranscriptText, readContextUsage } from '../lib/transcript.mjs';
 import { KEYS, LOCALES, missingKeys, normalizeLocale, t } from '../lib/i18n.mjs';
 import { readWebpSize, sniffMedia } from '../lib/media.mjs';
 import { applyEffort, effortFromIndex, scanFiber } from '../miya-loop/fiber.js';
-import { clampPetPosition } from '../miya-loop/pet-engine.js';
+import { clampPetPosition, formatPetUsageBubble, homePetPosition, snapPetToComposer } from '../miya-loop/pet-engine.js';
+import { extractFilePath } from '../miya-loop/reveal.js';
+import { revealCommand, revealTarget } from '../lib/reveal.mjs';
+import { removeThemeLeftovers } from '../lib/lifecycle.mjs';
 import { SPLASH_DURATION } from '../miya-loop/splash-choreography.js';
 import { buildLaunchArgs, parseDevToolsActivePort } from '../lib/cdp.mjs';
 import { cscArguments } from '../lib/pet-host.mjs';
@@ -87,6 +90,7 @@ async function withCompanion(fn) {
     brainDirs: [brain],
     port: 0,
     token: 'test-token-value',
+    reveal: false,
   });
   const base = `http://127.0.0.1:${companion.port}`;
   try {
@@ -238,6 +242,47 @@ test('companion HTTP surface enforces loopback policy and serves catalog APIs', 
     const importedBody = await imported.json();
     assert.equal(importedBody.theme.hasStatic, true);
     assert.equal(importedBody.settings.themeId, importedBody.theme.id);
+
+    const dynamicBytes = await fs.readFile(path.join(ROOT, 'themes', 'starlight-miya', 'starlight_miya_16x9.mp4'));
+    const importedDynamic = await fetch(`${base}/api/wallpaper/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ filename: 'custom-loop.mp4', dataBase64: dynamicBytes.toString('base64') }),
+    });
+    assert.equal(importedDynamic.status, 201);
+    const importedDynamicBody = await importedDynamic.json();
+    assert.equal(importedDynamicBody.theme.hasDynamic, true);
+    assert.equal(importedDynamicBody.settings.mode, 'dynamic');
+
+    const missingReveal = await fetch(`${base}/api/reveal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ path: path.join(ROOT, 'does-not-exist-miya.txt') }),
+    });
+    assert.equal(missingReveal.status, 404);
+
+    const reveal = await fetch(`${base}/api/reveal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ path: path.join(ROOT, 'README.md') }),
+    });
+    assert.equal(reveal.status, 200);
+    assert.equal((await reveal.json()).revealed, false);
+
+    const reset = await fetch(`${base}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ type: 'pet-reset' }),
+    });
+    assert.equal(reset.status, 200);
+
+    const once = await fetch(`${base}/api/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ splash: 'once', splashSeen: false }),
+    }).then((res) => res.json());
+    assert.equal(once.splash, 'once');
+    assert.equal(once.splashSeen, false);
 
     const download = await fetch(`${base}/api/wallpaper/download?id=starlight-gaze&variant=static`);
     assert.equal(download.status, 200);
@@ -467,4 +512,59 @@ test('fiber effort bridge, launch flags, and pet compile command', () => {
 
   assert.deepEqual(clampPetPosition(-40, 900, 168, { innerWidth: 390, innerHeight: 844 }), { x: 8, y: 668 });
   assert.deepEqual(clampPetPosition(40, 80, 168, { innerWidth: 1440, innerHeight: 900 }), { x: 40, y: 80 });
+  assert.deepEqual(homePetPosition(168, { innerWidth: 1440, innerHeight: 900 }), { x: 28, y: 268 });
+
+  const composer = { left: 80, right: 1200, top: 760, bottom: 860 };
+  const snapped = snapPetToComposer(900, 620, 168, composer, { innerWidth: 1440, innerHeight: 900 });
+  assert.equal(snapped.perched, true);
+  assert.equal(snapped.y, 760 - 168 * 0.78);
+  const free = snapPetToComposer(40, 80, 168, composer, { innerWidth: 1440, innerHeight: 900 });
+  assert.equal(free.perched, false);
+
+  const bubble = formatPetUsageBubble('zh-CN', {
+    available: true,
+    totalInputTokens: 1200,
+    cacheHitRate: 0.5,
+    model: 'starlight-demo',
+  }, '我在这儿');
+  assert.match(bubble, /我在这儿/);
+  assert.match(bubble, /1,?200/);
+  assert.match(bubble, /50%/);
+
+  assert.equal(extractFilePath('see C:\\Users\\Miya\\notes.txt please'), 'C:\\Users\\Miya\\notes.txt');
+  assert.equal(extractFilePath('open "/home/ubuntu/readme.md"'), '/home/ubuntu/readme.md');
+  assert.equal(revealTarget(path.join(ROOT, 'README.md')), path.join(ROOT, 'README.md'));
+  assert.equal(revealTarget('relative.txt'), null);
+  assert.deepEqual(revealCommand('C:\\Users\\Miya\\notes.txt', 'win32'), {
+    command: 'explorer.exe',
+    args: ['/select,', 'C:\\Users\\Miya\\notes.txt'],
+  });
+});
+
+test('theme leftovers can be removed without touching unrelated files', async () => {
+  const store = await fs.mkdtemp(path.join(os.tmpdir(), 'miya-store-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'miya-root-'));
+  await fs.mkdir(path.join(store, 'pet-host'), { recursive: true });
+  await fs.writeFile(path.join(store, 'pet-host', 'MiyaPetHost.exe'), 'pet');
+  await fs.writeFile(path.join(store, 'settings.json'), '{}\n');
+  await fs.mkdir(path.join(store, 'wallpapers'), { recursive: true });
+  await fs.writeFile(path.join(store, 'wallpapers', 'keep.txt'), 'keep');
+  await fs.mkdir(path.join(root, '.miya-runtime'), { recursive: true });
+  await fs.writeFile(path.join(root, '.miya-runtime', 'session.json'), '{}\n');
+  const unrelated = path.join(store, 'unrelated.txt');
+  await fs.writeFile(unrelated, 'stay');
+
+  await removeThemeLeftovers({
+    root,
+    env: { MIYA_DATA_DIR: store },
+    platform: 'linux',
+  });
+
+  await assert.rejects(() => fs.access(path.join(store, 'pet-host')));
+  await assert.rejects(() => fs.access(path.join(root, '.miya-runtime')));
+  assert.equal(await fs.readFile(path.join(store, 'wallpapers', 'keep.txt'), 'utf8'), 'keep');
+  assert.equal(await fs.readFile(path.join(store, 'settings.json'), 'utf8'), '{}\n');
+  assert.equal(await fs.readFile(unrelated, 'utf8'), 'stay');
+  await fs.rm(store, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true });
 });

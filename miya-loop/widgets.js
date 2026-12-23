@@ -250,10 +250,10 @@ export function createSettingsPanel(options) {
     body.append(field(`${t(locale, 'brightness.label')} ${Math.round(settings.brightness * 100)}%`, brightness));
 
     const splash = el('div', 'miya-seg');
-    for (const value of ['full', 'fast', 'off']) {
+    for (const value of ['full', 'fast', 'off', 'once']) {
       const button = el('button', settings.splash === value ? 'is-on' : '', t(locale, `splash.${value}`));
       button.type = 'button';
-      button.addEventListener('click', () => options.onChange?.({ splash: value }));
+      button.addEventListener('click', () => options.onChange?.({ splash: value, splashSeen: false }));
       splash.append(button);
     }
     body.append(field(t(locale, 'settings.splash'), splash));
@@ -310,9 +310,7 @@ export function createSettingsPanel(options) {
 
 export function createComposerPeek(options) {
   const root = el('div', 'miya-peek');
-  root.id = 'miya-composer-peek';
-  const sprite = el('div', 'miya-peek-sprite');
-  sprite.title = '';
+  root.id = 'miya-pet-orbs';
   const orbs = el('div', 'miya-orbs');
   const orbDefs = [
     ['material', 'orb.material'],
@@ -336,19 +334,14 @@ export function createComposerPeek(options) {
   });
   const pop = el('div', 'miya-orb-pop');
   pop.hidden = true;
-  root.append(sprite, orbs, pop);
+  root.append(orbs, pop);
   document.body.append(root);
 
-  let docked = true;
-  let dragging = false;
-  let dragged = false;
-  let offsetX = 0;
-  let offsetY = 0;
-  let startX = 0;
-  let startY = 0;
   let orbArmAt = 0;
 
   function perchSize() {
+    const stage = options.getPetStage?.();
+    if (stage) return Math.max(84, stage.getBoundingClientRect().width || 120);
     return window.innerWidth < 720 ? 84 : 120;
   }
 
@@ -419,78 +412,26 @@ export function createComposerPeek(options) {
   }
 
   function placeDefault() {
-    const composer = options.findComposer?.();
+    const stage = options.getPetStage?.();
     const size = perchSize();
     root.style.width = `${size}px`;
     root.style.height = `${size}px`;
-    sprite.style.width = `${size}px`;
-    sprite.style.height = `${size}px`;
-    if (composer && docked) {
-      const rect = composer.getBoundingClientRect();
-      const narrow = window.innerWidth < 720;
-      const preferred = narrow ? rect.right - size - 8 : rect.right - size - 108;
-      const placed = clampPeek(preferred, rect.top - (narrow ? 72 : 108), size);
-      root.style.left = `${placed.left}px`;
-      root.style.top = `${placed.top}px`;
-      root.classList.add('is-docked');
-    } else {
-      const currentLeft = Number.parseFloat(root.style.left);
-      const currentTop = Number.parseFloat(root.style.top);
-      const placed = clampPeek(
-        Number.isFinite(currentLeft) ? currentLeft : window.innerWidth - size - 24,
-        Number.isFinite(currentTop) ? currentTop : window.innerHeight - size - 36,
-        size,
-      );
-      root.style.left = `${placed.left}px`;
-      root.style.top = `${placed.top}px`;
+    if (!stage || stage.hidden) {
+      root.hidden = true;
+      return;
     }
+    root.hidden = false;
+    const rect = stage.getBoundingClientRect();
+    const placed = clampPeek(rect.left, rect.top, size);
+    root.style.left = `${placed.left}px`;
+    root.style.top = `${placed.top}px`;
     layoutOrbs();
   }
 
   function render(locale) {
-    sprite.setAttribute('aria-label', t(locale, 'pet.perch'));
+    root.setAttribute('aria-label', t(locale, 'dock.hint'));
     for (const item of buttons) item.button.textContent = t(locale, item.key);
   }
-
-  sprite.addEventListener('pointerdown', (event) => {
-    dragging = true;
-    dragged = false;
-    docked = false;
-    root.classList.remove('is-docked');
-    const rect = root.getBoundingClientRect();
-    offsetX = event.clientX - rect.left;
-    offsetY = event.clientY - rect.top;
-    startX = event.clientX;
-    startY = event.clientY;
-    sprite.setPointerCapture?.(event.pointerId);
-  });
-  sprite.addEventListener('pointermove', (event) => {
-    if (!dragging) return;
-    if (Math.hypot(event.clientX - startX, event.clientY - startY) > 4) dragged = true;
-    const placed = clampPeek(event.clientX - offsetX, event.clientY - offsetY);
-    root.style.left = `${placed.left}px`;
-    root.style.top = `${placed.top}px`;
-    layoutOrbs();
-  });
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    if (!dragged) {
-      orbArmAt = performance.now() + 450;
-      root.classList.toggle('is-hot');
-    }
-    const composer = options.findComposer?.();
-    if (!composer) return;
-    const rect = composer.getBoundingClientRect();
-    const peek = root.getBoundingClientRect();
-    const near = Math.hypot((peek.left + peek.width / 2) - (rect.right - 60), (peek.top + peek.height) - rect.top) < 140;
-    if (near) {
-      docked = true;
-      placeDefault();
-    }
-  };
-  sprite.addEventListener('pointerup', endDrag);
-  sprite.addEventListener('pointercancel', endDrag);
 
   root.addEventListener('pointerenter', (event) => {
     if (event.pointerType === 'mouse') root.classList.add('is-hot');
@@ -500,6 +441,15 @@ export function createComposerPeek(options) {
     root.classList.remove('is-hot');
     pop.hidden = true;
   });
+  const followPetHover = (event) => {
+    const stage = options.getPetStage?.();
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const over = event.clientX >= rect.left - 8 && event.clientX <= rect.right + 8 && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8;
+    if (over) root.classList.add('is-hot');
+    else if (!root.matches(':hover')) root.classList.remove('is-hot');
+  };
+  document.addEventListener('pointermove', followPetHover);
 
   const follow = setInterval(placeDefault, 400);
   window.addEventListener('resize', placeDefault);
@@ -524,6 +474,7 @@ export function createComposerPeek(options) {
     destroy() {
       clearInterval(follow);
       window.removeEventListener('resize', placeDefault);
+      document.removeEventListener('pointermove', followPetHover);
       document.removeEventListener('pointerdown', dismissTouchOrbs, true);
       root.remove();
     },

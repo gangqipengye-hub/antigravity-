@@ -1,7 +1,7 @@
 import { normalizeLocale, t } from './i18n.js';
 import { playSplash } from './splash-choreography.js';
 import { mountWallpaper } from './wallpaper.js';
-import { clampPetPosition, createPet, decodeSheet, loadManifest, readPetPosition } from './pet-engine.js';
+import { clampPetPosition, createPet, decodeSheet, homePetPosition, loadManifest, readPetPosition } from './pet-engine.js';
 import { sendCompact } from './compact.js';
 import {
   apiJson,
@@ -59,15 +59,16 @@ const settingsPanel = createSettingsPanel({
 });
 document.body.append(settingsPanel.root);
 
-const peek = createComposerPeek({
-  findComposer: () => document.getElementById('demo-composer'),
-  onOrb: (id) => onOrb(id),
-});
-
 let pet = null;
 let petStage = null;
 let sampleLine = true;
 const petView = { size: 180 };
+
+const peek = createComposerPeek({
+  findComposer: () => document.getElementById('demo-composer'),
+  getPetStage: () => petStage,
+  onOrb: (id) => onOrb(id),
+});
 
 function themeOf() {
   return state.catalog.themes.find((item) => item.id === state.settings.themeId) || state.catalog.themes[0];
@@ -132,9 +133,22 @@ async function importFile(file) {
   paintChrome();
 }
 
+function splashMode() {
+  if (state.settings.splash === 'once') return state.settings.splashSeen ? 'off' : 'full';
+  return state.settings.splash;
+}
+
+async function markSplashSeen() {
+  if (state.settings.splash !== 'once' || state.settings.splashSeen) return;
+  state.settings = await apiJson(api, '/api/settings', {
+    method: 'POST',
+    body: JSON.stringify({ splashSeen: true }),
+  });
+}
+
 async function replaySplash() {
   await playSplash({
-    mode: state.settings.splash === 'off' ? 'fast' : state.settings.splash,
+    mode: state.settings.splash === 'off' || state.settings.splash === 'once' ? 'fast' : state.settings.splash,
     skipLabel: t(state.locale, 'splash.skip'),
     host: document.body,
   });
@@ -148,11 +162,17 @@ function onOrb(id) {
   if (id === 'settings') settingsPanel.toggle();
 }
 
+function composerRect() {
+  const node = document.getElementById('demo-composer');
+  if (!node) return null;
+  const rect = node.getBoundingClientRect();
+  return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+}
+
 function defaultPetSpot() {
   const mobile = window.innerWidth < 720;
   petView.size = mobile ? 112 : 168;
-  if (mobile) return { x: 8, y: Math.max(280, window.innerHeight - 430) };
-  return { x: 28, y: 268 };
+  return homePetPosition(petView.size);
 }
 
 function placePet(reset = false) {
@@ -160,14 +180,29 @@ function placePet(reset = false) {
   const mobile = window.innerWidth < 720;
   petView.size = mobile ? 112 : 168;
   pet?.resize();
-  const saved = reset ? null : (pet?.position?.() || readPetPosition());
+  if (reset) {
+    pet?.resetHome?.();
+    return;
+  }
+  if (pet?.isPerched?.()) {
+    pet.perch(composerRect());
+    return;
+  }
+  const saved = pet?.position?.() || readPetPosition();
   const spot = saved || defaultPetSpot();
   const clamped = clampPetPosition(spot.x, spot.y, petView.size);
   if (pet?.moveTo) pet.moveTo(clamped.x, clamped.y);
   else petStage.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`;
 }
 
+function removeDuplicatePets() {
+  for (const node of document.querySelectorAll('#miya-composer-peek, #miya-pet-stage')) {
+    if (node !== petStage) node.remove();
+  }
+}
+
 async function ensurePet() {
+  removeDuplicatePets();
   if (!state.settings.petEnabled) {
     pet?.destroy();
     petStage?.remove();
@@ -199,8 +234,11 @@ async function ensurePet() {
     x: spot.x,
     y: spot.y,
     get size() { return petView.size; },
+    getUsage: () => state.usage,
+    getComposerRect: () => composerRect(),
   });
   placePet();
+  removeDuplicatePets();
 }
 
 async function refreshUsage() {
@@ -240,6 +278,7 @@ document.getElementById('demo-send').addEventListener('click', () => {
   document.getElementById('demo-chat').append(msg);
   input.value = '';
   pet?.react?.('send');
+  setTimeout(() => pet?.react?.('done'), 1800);
 });
 
 window.addEventListener('resize', () => placePet());
@@ -256,12 +295,27 @@ async function boot() {
   await ensurePet();
   await refreshUsage();
   setInterval(refreshUsage, 2500);
-  if (state.settings.splash !== 'off') {
+  try {
+    const source = new EventSource(`${base}/api/events`);
+    source.addEventListener('settings', (event) => {
+      state.settings = JSON.parse(event.data);
+      ensurePet().catch(() => {});
+    });
+    source.addEventListener('command', (event) => {
+      const command = JSON.parse(event.data);
+      if (command.type === 'pet-reset') placePet(true);
+      if (command.type === 'pet-error') pet?.react?.('error');
+    });
+  } catch {
+    // Preview still works without the event stream.
+  }
+  const mode = splashMode();
+  if (mode !== 'off') {
     playSplash({
-      mode: state.settings.splash,
+      mode,
       skipLabel: t(state.locale, 'splash.skip'),
       host: document.body,
-    }).catch(() => {});
+    }).then(() => markSplashSeen()).catch(() => {});
   }
 }
 

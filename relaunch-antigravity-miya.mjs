@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { DEFAULT_PORT, VERSION } from './lib/constants.mjs';
 import { createCompanion } from './lib/server.mjs';
 import { attachAndInject, ensureDebuggableAntigravity } from './lib/antigravity.mjs';
@@ -17,6 +18,8 @@ function parseArgs(argv) {
     open: flags.has('--open'),
     noPet: flags.has('--no-pet'),
     noLaunch: flags.has('--no-launch'),
+    watch: flags.has('--watch'),
+    silent: flags.has('--silent'),
     port: portFlag ? Number(portFlag.slice(7)) : envPort,
   };
 }
@@ -29,9 +32,24 @@ async function writeRuntime(info) {
 
 function openBrowser(url) {
   const platform = process.platform;
-  if (platform === 'win32') spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+  if (platform === 'win32') spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   else if (platform === 'darwin') spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
   else spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+}
+
+function log(silent, ...args) {
+  if (!silent) console.log(...args);
+}
+
+function antigravityRunning() {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const child = spawn('tasklist', ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH'], { windowsHide: true });
+    let out = '';
+    child.stdout.on('data', (chunk) => { out += chunk; });
+    child.on('exit', () => resolve(/Antigravity\.exe/i.test(out)));
+    child.on('error', () => resolve(false));
+  });
 }
 
 async function main() {
@@ -43,11 +61,31 @@ async function main() {
 
   const options = parseArgs(process.argv.slice(2));
   const store = dataDir();
-  const companion = await createCompanion({
+  let petHost = null;
+  let session = null;
+  let companion = null;
+  let shuttingDown = false;
+
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    session?.close();
+    if (petHost?.pid) {
+      try { process.kill(petHost.pid); } catch { /* already stopped */ }
+    }
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/IM', 'MiyaPetHost.exe', '/F'], { stdio: 'ignore', windowsHide: true });
+    }
+    await companion?.close();
+    process.exit(0);
+  };
+
+  companion = await createCompanion({
     root: ROOT,
     dataDir: store,
     brainDirs: brainDirs(),
     port: options.port,
+    onShutdown: shutdown,
   });
 
   const preview = `http://127.0.0.1:${companion.port}/demo`;
@@ -56,39 +94,48 @@ async function main() {
     port: companion.port,
     startedAt: new Date().toISOString(),
     version: VERSION,
+    watch: options.watch,
+    silent: options.silent,
   });
 
-  console.log(`Antigravity Miya Theme ${VERSION}`);
-  console.log(`Companion  http://127.0.0.1:${companion.port}`);
-  console.log(`Preview    ${preview}`);
+  log(options.silent, `Antigravity Miya Theme ${VERSION}`);
+  log(options.silent, `Companion  http://127.0.0.1:${companion.port}`);
+  log(options.silent, `Preview    ${preview}`);
 
-  let session = null;
-  if (!options.demoOnly && !options.noLaunch) {
+  async function attachTheme() {
+    const ready = await ensureDebuggableAntigravity({ relaunch: true });
+    session?.close();
+    session = await attachAndInject({
+      port: ready.port,
+      base: `http://127.0.0.1:${companion.port}`,
+      token: companion.token,
+    });
+    log(options.silent, `CDP        127.0.0.1:${ready.port}`);
+    return ready;
+  }
+
+  if (!options.demoOnly && !options.noLaunch && !options.watch) {
     try {
-      const ready = await ensureDebuggableAntigravity({ relaunch: true });
-      session = await attachAndInject({
-        port: ready.port,
-        base: `http://127.0.0.1:${companion.port}`,
-        token: companion.token,
-      });
-      console.log(`CDP        127.0.0.1:${ready.port}`);
+      await attachTheme();
     } catch (error) {
       console.error(`Antigravity launch skipped: ${error.message}`);
       console.error(`Open the preview instead: ${preview}`);
     }
-  } else {
-    console.log('Demo mode: Antigravity was not relaunched.');
+  } else if (!options.watch) {
+    log(options.silent, 'Demo mode: Antigravity was not relaunched.');
   }
 
-  if (!options.noPet && process.platform === 'win32' && companion.getSettings().petEnabled) {
+  if (!options.noPet && process.platform === 'win32') {
     try {
-      await startPetHost({
+      petHost = await startPetHost({
         outDir: path.join(store, 'pet-host'),
         url: `http://127.0.0.1:${companion.port}/pet`,
+        companion: `http://127.0.0.1:${companion.port}`,
         token: companion.token,
         locale: companion.getSettings().locale,
+        tray: true,
       });
-      console.log('Pet host   started');
+      log(options.silent, 'Tray icon  started');
     } catch (error) {
       console.error(`Pet host skipped: ${error.message}`);
     }
@@ -96,11 +143,27 @@ async function main() {
 
   if (options.open) openBrowser(preview);
 
-  const shutdown = async () => {
-    session?.close();
-    await companion.close();
-    process.exit(0);
-  };
+  if (options.watch && !options.demoOnly) {
+    log(options.silent, 'Watching for Antigravity. The original app icon can bring the theme up.');
+    const tick = async () => {
+      if (shuttingDown) return;
+      try {
+        const running = await antigravityRunning();
+        if (!running) {
+          session?.close();
+          session = null;
+          return;
+        }
+        if (session) return;
+        await attachTheme();
+      } catch (error) {
+        if (!options.silent) console.error(`Watch attach skipped: ${error.message}`);
+      }
+    };
+    await tick();
+    setInterval(() => { tick().catch(() => {}); }, 2500);
+  }
+
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

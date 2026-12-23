@@ -30,11 +30,14 @@ node .\relaunch-antigravity-miya.mjs --demo-only --open
 
 预览地址：`http://127.0.0.1:19839/demo`
 
-开机自启：
+可选静默自启（无控制台窗口）。登录后会在后台等待；点击原来的 Antigravity 图标即可带起主题。可随时关闭：
 
 ```powershell
 .\install-windows-autostart.ps1
+.\install-windows-autostart.ps1 -Disable
 ```
+
+托盘图标可以显示/隐藏桌宠、把桌宠送回原位，或退出主题。
 
 卸载并恢复原版界面：
 
@@ -42,18 +45,20 @@ node .\relaunch-antigravity-miya.mjs --demo-only --open
 node .\uninstall.mjs
 ```
 
-然后正常启动 Antigravity（不要带调试参数）。导入的壁纸默认保留；加上 `--purge-wallpapers` 会一并删除。
+卸载会停止伴侣和托盘进程、删除主题自己的启动项与编译残留，并结束当前带调试参数的 Antigravity，以便下次按原版方式启动。不会改安装目录，也不会删除无关的用户数据。导入的壁纸默认保留；加上 `--purge-wallpapers` 会一并删除。设置可用 `--purge-settings` 删除。若不想关闭正在运行的 Antigravity，加上 `--keep-antigravity`。
 
 ## 功能 · Features
 
 - **双层壁纸库**：`themes/gallery/catalog.json` 支持动态 MP4 / 静态 JPG 切换、本地导入 MP4/WebM/JPG/PNG/WebP、自动轮换，以及 `/api/wallpaper/download`。
 - **动态画面**：默认使用星海回眸杰作循环。视频铺满窗口且不拉伸，片尾交叉淡入以实现无缝循环；无法播放或系统要求减少动态时回退到静态图。可读性遮罩只加在界面文字附近，壁纸主体保持可见。
 - **浏览器预览**：`/demo` 在未启动 Antigravity 时也能预览壁纸、磨砂界面、晶簇开场和桌宠。
-- **星弥桌宠**：Win32 + WebView2 透明悬浮窗；WebView2 不可用时回退到分层精灵窗。画布用 Worker + `createImageBitmap` 解码 `miya_chibi_sheet_rgba.webp`，带呼吸、漂浮、点击星屑、弹簧拖拽和中/英/日/韩气泡。
-- **输入框栖息**：`#miya-composer-peek` 使用 `perch` 精灵，可磁吸停靠；悬停出现 5 个快捷光球（材质 / 模糊 / 亮度 / 重播开场 / 设置）。
+- **星弥桌宠**：页面里只保留一只桌宠。画布用 Worker + `createImageBitmap` 解码 `miya_chibi_sheet_rgba.webp`，带呼吸、漂浮、点击星屑、平滑换姿、弹簧拖拽和中/英/日/韩气泡。拖到输入框上沿附近会吸附并坐下，再拖开即可离开。点击桌宠会显示上下文用量（若记录里有额度也会显示）和一句星弥台词。完成与出错时会换姿势并说话。
+- **快捷光球**：悬停这只桌宠时出现材质 / 模糊 / 亮度 / 重播开场 / 设置，不再另放一只栖息小人。
+- **Windows 托盘**：`MiyaPetHost.exe --tray` 提供显示/隐藏桌宠、回到原位、退出主题。
 - **思考强度**：插在 `[data-testid="model-selector-trigger"]` 旁，四档 `低 / 中 / 高 / 超` 对应 `low / medium / high / xhigh`，读取 React fiber 的 `setSelectedModel` / `effortIndex`，界面变化时回退到菜单点击。
 - **上下文监视**：读取 `~/.gemini/antigravity/brain/<cid>/.system_generated/logs/transcript.jsonl` 中 `PLANNER_RESPONSE` / `CHECKPOINT` 的 token 与缓存命中，显示 `#miya-ctx-dock`，并可一键发送 `/compact`。
-- **晶簇开场**：`miya-loop/splash-choreography.js`，模式 `full` 4.5s、`fast` 2.4s、`off`，含 WebAudio 晶鸣。
+- **晶簇开场**：`miya-loop/splash-choreography.js`，模式 `full` 4.5s、`fast` 2.4s、`off`、`once`（只自动播放一次），含 WebAudio 晶鸣。
+- **对话路径**：在会话里右键文件路径，可选择在资源管理器中显示该文件。
 - **五语界面**：`zh-CN`、`zh-TW`、`en`、`ja`、`ko`。
 
 ## 架构 · Architecture
@@ -82,8 +87,9 @@ The companion binds only to `127.0.0.1`. Remote hosts, forwarded headers, and no
 ```text
 relaunch-antigravity-miya.mjs   launcher
 start-windows.bat / .ps1        Windows entry points
-install-windows-autostart.ps1   Startup shortcut
-uninstall.mjs                   stop companion and restore stock launch
+install-windows-autostart.ps1   optional silent Startup watcher
+start-windows-silent.vbs        hidden launcher used by autostart
+uninstall.mjs                   stop companion, remove theme startup leftovers, restore stock launch
 lib/                            companion, CDP, catalog, transcript, security
 miya-loop/                      pet, splash, i18n, host injection, WebView2 host
 themes/                         built-in starlight wallpaper library
@@ -119,7 +125,7 @@ tests/companion.test.mjs        node --test suite
 node --test
 ```
 
-覆盖回环安全、图库与 API、transcript token/缓存解析、i18n，以及精灵 manifest。
+覆盖回环安全、图库与 API、自定义静态/动态壁纸导入、transcript token/缓存解析、桌宠吸附、文件路径识别、主题残留清理、i18n，以及精灵 manifest。
 
 ## 安全边界 · Security
 
